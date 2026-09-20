@@ -60,7 +60,8 @@ fun ModelViewerScreen(
     mimeType: String?,
     onNavigateBack: () -> Unit,
     onShare: () -> Unit,
-    onOpenWith: () -> Unit
+    onOpenWith: () -> Unit,
+    onOpenCanvas: () -> Unit = {}
 ) {
     var viewerState by remember(reference) { mutableStateOf(ModelViewerState()) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
@@ -264,6 +265,7 @@ fun ModelViewerScreen(
                 onResetView = resetView,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
+                onOpenCanvas = onOpenCanvas,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 

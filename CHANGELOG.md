@@ -1,10 +1,23 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.0
-> **Last Updated:** 2026-08-30
+> **Version:** 0.1.1
+> **Last Updated:** 2026-09-20
 
 ---
+
+## [0.1.1] - 2026-09-20
+
+- Added a native Canvas workspace accessible directly from the Home Screen and the 3D Model Viewer.
+- Implemented vector drawing tools including freehand pen with smooth quadratic curve rendering, translucent highlighter, stroke eraser, directional arrow tool, and geometric shapes (line, rectangle, circle with outline/fill modes).
+- Added interactive text annotations with custom positioning, font sizing, and inline editing controls.
+- Integrated customizable brush widths with real-time size preview and preset chips.
+- Added a dual-tier color palette featuring curated vibrant, pastel, and monochrome swatches.
+- Implemented multi-level undo and redo history tracking with full state recovery.
+- Added background pattern options supporting Plain, Dots grid, Line grid, and Transparent modes synchronized with viewport navigation.
+- Added multi-touch zoom and pan navigation with a one-tap zoom reset action.
+- Added an interactive Crop and Export workflow with aspect ratio presets (Free, 1:1, 4:3, 16:9, 9:16) and direct saving to Pictures/Filion or sharing via system share sheet.
+- Added dedicated Canvas entry points in the Home Screen top app bar and the 3D Model Viewer overflow menu.
 
 ## [0.1.0] - 2026-08-30
 

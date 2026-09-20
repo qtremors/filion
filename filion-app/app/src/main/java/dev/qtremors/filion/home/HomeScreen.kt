@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
@@ -106,6 +107,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onClearRecentModels: () -> Unit,
+    onOpenCanvas: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
@@ -254,6 +256,17 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = stringResource(R.string.refresh_models)
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenCanvas,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .bounceClickable(onClick = onOpenCanvas)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Draw,
+                                contentDescription = stringResource(R.string.canvas_title)
                             )
                         }
                         IconButton(

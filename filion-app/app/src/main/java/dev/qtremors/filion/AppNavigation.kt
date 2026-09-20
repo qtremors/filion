@@ -2,6 +2,7 @@ package dev.qtremors.filion
 
 enum class AppDestination {
     HOME,
+    CANVAS,
     SETTINGS,
     ABOUT,
     LICENSES

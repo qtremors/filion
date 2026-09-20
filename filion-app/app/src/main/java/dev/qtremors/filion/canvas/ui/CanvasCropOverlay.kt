@@ -1,0 +1,414 @@
+package dev.qtremors.filion.canvas.ui
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import dev.qtremors.filion.R
+import dev.qtremors.filion.canvas.drawing.CanvasExportHelper
+import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
+import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasTextItem
+import dev.qtremors.filion.ui.showFilionToast
+import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+enum class AspectRatioPreset(val ratio: Float?) {
+    FREE(null),
+    SQUARE(1f),
+    FOUR_THREE(4f / 3f),
+    SIXTEEN_NINE(16f / 9f),
+    NINE_SIXTEEN(9f / 16f)
+}
+
+@Composable
+fun CanvasCropOverlay(
+    strokes: List<CanvasStroke>,
+    textItems: List<CanvasTextItem>,
+    backgroundMode: CanvasBackgroundMode,
+    isDarkTheme: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isRendering by remember { mutableStateOf(true) }
+    var selectedPreset by remember { mutableStateOf(AspectRatioPreset.FREE) }
+
+    // Normalized crop box: [0f..1f]
+    var cropLeft by remember { mutableFloatStateOf(0.05f) }
+    var cropTop by remember { mutableFloatStateOf(0.05f) }
+    var cropRight by remember { mutableFloatStateOf(0.95f) }
+    var cropBottom by remember { mutableFloatStateOf(0.95f) }
+
+    // Render bitmap on launch
+    LaunchedEffect(Unit) {
+        isRendering = true
+        val bmp = CanvasExportHelper.renderToBitmap(
+            strokes = strokes,
+            textItems = textItems,
+            backgroundMode = backgroundMode,
+            width = 1600,
+            height = 2400,
+            isDarkTheme = isDarkTheme
+        )
+        fullBitmap = bmp
+        isRendering = false
+    }
+
+    fun applyPreset(preset: AspectRatioPreset) {
+        selectedPreset = preset
+        val ratio = preset.ratio ?: return
+        val currentW = cropRight - cropLeft
+        val targetH = (currentW / ratio).coerceIn(0.1f, 0.9f)
+        val centerY = (cropTop + cropBottom) / 2f
+        cropTop = (centerY - targetH / 2f).coerceIn(0f, 1f - targetH)
+        cropBottom = cropTop + targetH
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Top Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.canvas_cancel)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.canvas_crop),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Aspect Ratio Selector Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AspectRatioPreset.entries.forEach { preset ->
+                    val label = when (preset) {
+                        AspectRatioPreset.FREE -> stringResource(R.string.canvas_crop_free)
+                        AspectRatioPreset.SQUARE -> stringResource(R.string.canvas_crop_square)
+                        AspectRatioPreset.FOUR_THREE -> stringResource(R.string.canvas_crop_4_3)
+                        AspectRatioPreset.SIXTEEN_NINE -> stringResource(R.string.canvas_crop_16_9)
+                        AspectRatioPreset.NINE_SIXTEEN -> stringResource(R.string.canvas_crop_9_16)
+                    }
+                    FilterChip(
+                        selected = selectedPreset == preset,
+                        onClick = { applyPreset(preset) },
+                        label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
+                }
+            }
+
+            // Preview & Interactive Crop Box
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val bmp = fullBitmap
+                if (isRendering || bmp == null) {
+                    CircularProgressIndicator(modifier = Modifier.size(48.dp))
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val containerWidth = constraints.maxWidth.toFloat()
+                        val containerHeight = constraints.maxHeight.toFloat()
+                        val bmpRatio = bmp.width.toFloat() / bmp.height.toFloat()
+                        val containerRatio = containerWidth / containerHeight
+
+                        val displayWidth: Float
+                        val displayHeight: Float
+                        if (bmpRatio > containerRatio) {
+                            displayWidth = containerWidth
+                            displayHeight = containerWidth / bmpRatio
+                        } else {
+                            displayHeight = containerHeight
+                            displayWidth = containerHeight * bmpRatio
+                        }
+
+                        val imageOffsetX = (containerWidth - displayWidth) / 2f
+                        val imageOffsetY = (containerHeight - displayHeight) / 2f
+
+                        // Image display
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = stringResource(R.string.canvas_export_preview),
+                            modifier = Modifier.size(
+                                (displayWidth / containerWidth * constraints.maxWidth).roundToInt().dp,
+                                (displayHeight / containerHeight * constraints.maxHeight).roundToInt().dp
+                            )
+                        )
+
+                        // Crop Mask & Borders Canvas
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(displayWidth, displayHeight, imageOffsetX, imageOffsetY) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val deltaNormX = dragAmount.x / displayWidth
+                                        val deltaNormY = dragAmount.y / displayHeight
+
+                                        // Move entire crop box
+                                        val boxW = cropRight - cropLeft
+                                        val boxH = cropBottom - cropTop
+
+                                        val newLeft = (cropLeft + deltaNormX).coerceIn(0f, 1f - boxW)
+                                        val newTop = (cropTop + deltaNormY).coerceIn(0f, 1f - boxH)
+
+                                        cropLeft = newLeft
+                                        cropRight = newLeft + boxW
+                                        cropTop = newTop
+                                        cropBottom = newTop + boxH
+                                    }
+                                }
+                        ) {
+                            val pixelLeft = imageOffsetX + cropLeft * displayWidth
+                            val pixelTop = imageOffsetY + cropTop * displayHeight
+                            val pixelRight = imageOffsetX + cropRight * displayWidth
+                            val pixelBottom = imageOffsetY + cropBottom * displayHeight
+                            val cropWidth = pixelRight - pixelLeft
+                            val cropHeight = pixelBottom - pixelTop
+
+                            // Dim outside crop rect
+                            val maskColor = Color.Black.copy(alpha = 0.55f)
+
+                            // Top mask
+                            drawRect(
+                                color = maskColor,
+                                topLeft = Offset(0f, 0f),
+                                size = Size(size.width, pixelTop)
+                            )
+                            // Bottom mask
+                            drawRect(
+                                color = maskColor,
+                                topLeft = Offset(0f, pixelBottom),
+                                size = Size(size.width, size.height - pixelBottom)
+                            )
+                            // Left mask
+                            drawRect(
+                                color = maskColor,
+                                topLeft = Offset(0f, pixelTop),
+                                size = Size(pixelLeft, cropHeight)
+                            )
+                            // Right mask
+                            drawRect(
+                                color = maskColor,
+                                topLeft = Offset(pixelRight, pixelTop),
+                                size = Size(size.width - pixelRight, cropHeight)
+                            )
+
+                            // Crop frame border
+                            drawRect(
+                                color = Color.White,
+                                topLeft = Offset(pixelLeft, pixelTop),
+                                size = Size(cropWidth, cropHeight),
+                                style = Stroke(width = 2.5f)
+                            )
+
+                            // Corner guides
+                            val cornerLen = 20f
+                            val cornerWidth = 4f
+                            // Top-left
+                            drawLine(Color.White, Offset(pixelLeft, pixelTop), Offset(pixelLeft + cornerLen, pixelTop), cornerWidth)
+                            drawLine(Color.White, Offset(pixelLeft, pixelTop), Offset(pixelLeft, pixelTop + cornerLen), cornerWidth)
+                            // Top-right
+                            drawLine(Color.White, Offset(pixelRight, pixelTop), Offset(pixelRight - cornerLen, pixelTop), cornerWidth)
+                            drawLine(Color.White, Offset(pixelRight, pixelTop), Offset(pixelRight, pixelTop + cornerLen), cornerWidth)
+                            // Bottom-left
+                            drawLine(Color.White, Offset(pixelLeft, pixelBottom), Offset(pixelLeft + cornerLen, pixelBottom), cornerWidth)
+                            drawLine(Color.White, Offset(pixelLeft, pixelBottom), Offset(pixelLeft, pixelBottom - cornerLen), cornerWidth)
+                            // Bottom-right
+                            drawLine(Color.White, Offset(pixelRight, pixelBottom), Offset(pixelRight - cornerLen, pixelBottom), cornerWidth)
+                            drawLine(Color.White, Offset(pixelRight, pixelBottom), Offset(pixelRight, pixelBottom - cornerLen), cornerWidth)
+                        }
+                    }
+                }
+            }
+
+            // Bottom Actions: Save to Gallery & Share
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val bmp = fullBitmap ?: return@OutlinedButton
+                        val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
+                        val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
+                        val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
+                        val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
+                        val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
+
+                        scope.launch {
+                            val cropped = Bitmap.createBitmap(
+                                bmp,
+                                cropRect.left,
+                                cropRect.top,
+                                cropRect.width(),
+                                cropRect.height()
+                            )
+                            val result = CanvasExportHelper.saveToGallery(context, cropped)
+                            if (result.isSuccess) {
+                                context.showFilionToast(context.getString(R.string.canvas_save_success))
+                                onDismiss()
+                            } else {
+                                context.showFilionToast(context.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SaveAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.canvas_save))
+                }
+
+                Button(
+                    onClick = {
+                        val bmp = fullBitmap ?: return@Button
+                        val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
+                        val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
+                        val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
+                        val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
+                        val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
+
+                        scope.launch {
+                            val cropped = Bitmap.createBitmap(
+                                bmp,
+                                cropRect.left,
+                                cropRect.top,
+                                cropRect.width(),
+                                cropRect.height()
+                            )
+                            val result = CanvasExportHelper.shareBitmap(context, cropped)
+                            if (result.isSuccess) {
+                                onDismiss()
+                            } else {
+                                context.showFilionToast(context.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.canvas_share))
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,332 @@
+package dev.qtremors.filion.canvas.drawing
+
+import android.graphics.Paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import dev.qtremors.filion.canvas.model.CanvasShapeType
+import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasTextItem
+import dev.qtremors.filion.canvas.model.CanvasTool
+import dev.qtremors.filion.canvas.model.PenStyle
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Renders vector strokes, shapes, and arrows on Compose DrawScope and Android Canvas.
+ */
+object CanvasStrokeRenderer {
+
+    fun DrawScope.drawCommittedStroke(stroke: CanvasStroke) {
+        when (stroke.tool) {
+            CanvasTool.PEN -> drawPenStroke(stroke.points, stroke.color, stroke.strokeWidth, stroke.penStyle, 1f)
+            CanvasTool.HIGHLIGHTER -> drawPenStroke(
+                stroke.points,
+                stroke.color,
+                stroke.strokeWidth * 2.5f,
+                stroke.penStyle,
+                0.35f
+            )
+            CanvasTool.ARROW -> {
+                if (stroke.points.size >= 2) {
+                    drawArrow(stroke.points.first(), stroke.points.last(), stroke.color, stroke.strokeWidth)
+                }
+            }
+            CanvasTool.SHAPE -> {
+                if (stroke.points.size >= 2) {
+                    drawShape(
+                        start = stroke.points.first(),
+                        end = stroke.points.last(),
+                        shapeType = stroke.shapeType,
+                        color = stroke.color,
+                        width = stroke.strokeWidth,
+                        isFilled = stroke.isFilled
+                    )
+                }
+            }
+            CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND -> Unit
+        }
+    }
+
+    fun DrawScope.drawActivePreview(
+        points: List<Offset>,
+        tool: CanvasTool,
+        color: Color,
+        width: Float,
+        penStyle: PenStyle,
+        shapeType: CanvasShapeType,
+        isFilled: Boolean
+    ) {
+        if (points.isEmpty()) return
+        when (tool) {
+            CanvasTool.PEN -> drawPenStroke(points, color, width, penStyle, 1f)
+            CanvasTool.HIGHLIGHTER -> drawPenStroke(points, color, width * 2.5f, penStyle, 0.35f)
+            CanvasTool.ARROW -> {
+                if (points.size >= 2) {
+                    drawArrow(points.first(), points.last(), color, width)
+                }
+            }
+            CanvasTool.SHAPE -> {
+                if (points.size >= 2) {
+                    drawShape(points.first(), points.last(), shapeType, color, width, isFilled)
+                }
+            }
+            CanvasTool.ERASER -> {
+                val last = points.last()
+                drawCircle(
+                    color = Color.Gray.copy(alpha = 0.5f),
+                    radius = 20f,
+                    center = last,
+                    style = Stroke(width = 2f)
+                )
+            }
+            CanvasTool.TEXT, CanvasTool.HAND -> Unit
+        }
+    }
+
+    private fun DrawScope.drawPenStroke(
+        points: List<Offset>,
+        color: Color,
+        width: Float,
+        penStyle: PenStyle,
+        alpha: Float
+    ) {
+        if (points.isEmpty()) return
+        val drawColor = color.copy(alpha = color.alpha * alpha)
+        val strokeStyle = Stroke(
+            width = width.coerceAtLeast(1f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        if (points.size == 1) {
+            drawCircle(color = drawColor, radius = width / 2f, center = points[0])
+            return
+        }
+
+        val path = Path()
+        path.moveTo(points[0].x, points[0].y)
+
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val curr = points[i]
+            val midX = (prev.x + curr.x) / 2f
+            val midY = (prev.y + curr.y) / 2f
+            path.quadraticTo(prev.x, prev.y, midX, midY)
+        }
+        path.lineTo(points.last().x, points.last().y)
+
+        drawPath(path, color = drawColor, style = strokeStyle)
+    }
+
+    fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color, width: Float) {
+        val dx = (end.x - start.x).toDouble()
+        val dy = (end.y - start.y).toDouble()
+        val angle = atan2(dy, dx)
+        val arrowLength = (width * 3.5f).coerceIn(14f, 44f)
+        val wingAngle = Math.PI / 6.5
+
+        val wing1 = Offset(
+            (end.x - arrowLength * cos(angle - wingAngle)).toFloat(),
+            (end.y - arrowLength * sin(angle - wingAngle)).toFloat()
+        )
+        val wing2 = Offset(
+            (end.x - arrowLength * cos(angle + wingAngle)).toFloat(),
+            (end.y - arrowLength * sin(angle + wingAngle)).toFloat()
+        )
+        val arrowBase = Offset(
+            (end.x - arrowLength * 0.7f * cos(angle)).toFloat(),
+            (end.y - arrowLength * 0.7f * sin(angle)).toFloat()
+        )
+
+        drawLine(
+            color = color,
+            start = start,
+            end = arrowBase,
+            strokeWidth = width,
+            cap = StrokeCap.Round
+        )
+
+        val headPath = Path().apply {
+            moveTo(end.x, end.y)
+            lineTo(wing1.x, wing1.y)
+            lineTo(wing2.x, wing2.y)
+            close()
+        }
+        drawPath(headPath, color = color, style = Fill)
+    }
+
+    fun DrawScope.drawShape(
+        start: Offset,
+        end: Offset,
+        shapeType: CanvasShapeType,
+        color: Color,
+        width: Float,
+        isFilled: Boolean
+    ) {
+        when (shapeType) {
+            CanvasShapeType.LINE -> {
+                drawLine(
+                    color = color,
+                    start = start,
+                    end = end,
+                    strokeWidth = width,
+                    cap = StrokeCap.Round
+                )
+            }
+            CanvasShapeType.RECTANGLE -> {
+                val left = min(start.x, end.x)
+                val top = min(start.y, end.y)
+                val rectWidth = abs(end.x - start.x)
+                val rectHeight = abs(end.y - start.y)
+
+                if (isFilled) {
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(left, top),
+                        size = Size(rectWidth, rectHeight)
+                    )
+                } else {
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(left, top),
+                        size = Size(rectWidth, rectHeight),
+                        style = Stroke(width = width, join = StrokeJoin.Round)
+                    )
+                }
+            }
+            CanvasShapeType.CIRCLE -> {
+                val radius = hypot(end.x - start.x, end.y - start.y)
+                if (isFilled) {
+                    drawCircle(color = color, radius = radius, center = start)
+                } else {
+                    drawCircle(
+                        color = color,
+                        radius = radius,
+                        center = start,
+                        style = Stroke(width = width)
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Render strokes onto an Android software Canvas (for bitmap export).
+     */
+    fun renderStrokesToAndroidCanvas(
+        canvas: android.graphics.Canvas,
+        strokes: List<CanvasStroke>,
+        textItems: List<CanvasTextItem>
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        for (stroke in strokes) {
+            if (stroke.points.isEmpty()) continue
+            paint.color = stroke.color.toArgb()
+            val effectiveAlpha = (stroke.alpha * 255).toInt().coerceIn(0, 255)
+            paint.alpha = effectiveAlpha
+
+            when (stroke.tool) {
+                CanvasTool.PEN, CanvasTool.HIGHLIGHTER -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = if (stroke.tool == CanvasTool.HIGHLIGHTER) stroke.strokeWidth * 2.5f else stroke.strokeWidth
+                    val path = android.graphics.Path()
+                    val pts = stroke.points
+                    path.moveTo(pts[0].x, pts[0].y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val curr = pts[i]
+                        val midX = (prev.x + curr.x) / 2f
+                        val midY = (prev.y + curr.y) / 2f
+                        path.quadTo(prev.x, prev.y, midX, midY)
+                    }
+                    path.lineTo(pts.last().x, pts.last().y)
+                    canvas.drawPath(path, paint)
+                }
+                CanvasTool.ARROW -> {
+                    if (stroke.points.size >= 2) {
+                        val start = stroke.points.first()
+                        val end = stroke.points.last()
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = stroke.strokeWidth
+                        val dx = (end.x - start.x).toDouble()
+                        val dy = (end.y - start.y).toDouble()
+                        val angle = atan2(dy, dx)
+                        val arrowLength = (stroke.strokeWidth * 3.5f).coerceIn(14f, 44f)
+                        val wingAngle = Math.PI / 6.5
+
+                        val wing1X = (end.x - arrowLength * cos(angle - wingAngle)).toFloat()
+                        val wing1Y = (end.y - arrowLength * sin(angle - wingAngle)).toFloat()
+                        val wing2X = (end.x - arrowLength * cos(angle + wingAngle)).toFloat()
+                        val wing2Y = (end.y - arrowLength * sin(angle + wingAngle)).toFloat()
+                        val basePointX = (end.x - arrowLength * 0.7f * cos(angle)).toFloat()
+                        val basePointY = (end.y - arrowLength * 0.7f * sin(angle)).toFloat()
+
+                        canvas.drawLine(start.x, start.y, basePointX, basePointY, paint)
+
+                        val headPath = android.graphics.Path().apply {
+                            moveTo(end.x, end.y)
+                            lineTo(wing1X, wing1Y)
+                            lineTo(wing2X, wing2Y)
+                            close()
+                        }
+                        paint.style = Paint.Style.FILL
+                        canvas.drawPath(headPath, paint)
+                    }
+                }
+                CanvasTool.SHAPE -> {
+                    if (stroke.points.size >= 2) {
+                        val start = stroke.points.first()
+                        val end = stroke.points.last()
+                        paint.style = if (stroke.isFilled) Paint.Style.FILL else Paint.Style.STROKE
+                        paint.strokeWidth = stroke.strokeWidth
+
+                        when (stroke.shapeType) {
+                            CanvasShapeType.LINE -> {
+                                paint.style = Paint.Style.STROKE
+                                canvas.drawLine(start.x, start.y, end.x, end.y, paint)
+                            }
+                            CanvasShapeType.RECTANGLE -> {
+                                val left = min(start.x, end.x)
+                                val top = min(start.y, end.y)
+                                val right = kotlin.math.max(start.x, end.x)
+                                val bottom = kotlin.math.max(start.y, end.y)
+                                canvas.drawRect(left, top, right, bottom, paint)
+                            }
+                            CanvasShapeType.CIRCLE -> {
+                                val radius = hypot(end.x - start.x, end.y - start.y)
+                                canvas.drawCircle(start.x, start.y, radius, paint)
+                            }
+                        }
+                    }
+                }
+                CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND -> Unit
+            }
+        }
+
+        // Draw text items
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        for (item in textItems) {
+            textPaint.color = item.color.toArgb()
+            textPaint.textSize = item.fontSizeSp * 2.5f
+            canvas.drawText(item.text, item.position.x, item.position.y + textPaint.textSize, textPaint)
+        }
+    }
+}

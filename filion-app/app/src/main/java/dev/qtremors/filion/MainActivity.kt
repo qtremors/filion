@@ -74,6 +74,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import dev.qtremors.filion.about.AboutScreen
 import dev.qtremors.filion.about.LicensesScreen
+import dev.qtremors.filion.canvas.ui.CanvasScreen
 import dev.qtremors.filion.home.HomeScreen
 import dev.qtremors.filion.settings.FilionPreferences
 import dev.qtremors.filion.settings.FolderAddResult
@@ -294,7 +295,10 @@ class MainActivity : ComponentActivity() {
                                 mimeType = target.mimeType,
                                 onNavigateBack = { activeTarget = null },
                                 onShare = { shareTarget(target) },
-                                onOpenWith = { openTargetWithChooser(target) }
+                                onOpenWith = { openTargetWithChooser(target) },
+                                onOpenCanvas = {
+                                    destinationStack = destinationStack.push(AppDestination.CANVAS)
+                                }
                             )
                         } else {
                             when (destinationStack.last()) {
@@ -312,7 +316,13 @@ class MainActivity : ComponentActivity() {
                                     onClearRecentModels = {
                                         preferences.clearRecentModels()
                                         recentModels = emptyList()
+                                    },
+                                    onOpenCanvas = {
+                                        destinationStack = destinationStack.push(AppDestination.CANVAS)
                                     }
+                                )
+                                AppDestination.CANVAS -> CanvasScreen(
+                                    onNavigateBack = { destinationStack = destinationStack.pop() }
                                 )
                                 AppDestination.SETTINGS -> SettingsScreen(
                                     themeMode = themeMode,

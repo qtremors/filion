@@ -7,6 +7,7 @@ class AppNavigationTest {
     @Test
     fun `destination stack ignores duplicate pushes and pops in order`() {
         var stack = listOf(AppDestination.HOME)
+        stack = stack.push(AppDestination.CANVAS)
         stack = stack.push(AppDestination.SETTINGS)
         stack = stack.push(AppDestination.SETTINGS)
         stack = stack.push(AppDestination.ABOUT)
@@ -15,6 +16,7 @@ class AppNavigationTest {
         assertEquals(
             listOf(
                 AppDestination.HOME,
+                AppDestination.CANVAS,
                 AppDestination.SETTINGS,
                 AppDestination.ABOUT,
                 AppDestination.LICENSES
@@ -26,6 +28,8 @@ class AppNavigationTest {
         assertEquals(AppDestination.ABOUT, stack.last())
         stack = stack.pop()
         assertEquals(AppDestination.SETTINGS, stack.last())
+        stack = stack.pop()
+        assertEquals(AppDestination.CANVAS, stack.last())
         stack = stack.pop()
         assertEquals(listOf(AppDestination.HOME), stack)
         assertEquals(listOf(AppDestination.HOME), stack.pop())

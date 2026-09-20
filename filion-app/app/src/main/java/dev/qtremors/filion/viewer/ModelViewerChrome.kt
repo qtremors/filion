@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
@@ -126,6 +127,7 @@ internal fun ModelViewerBottomOverlay(
     onResetView: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
+    onOpenCanvas: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -165,7 +167,8 @@ internal fun ModelViewerBottomOverlay(
                         onStateChange(state.copy(activeControl = ModelViewerControl.None, infoVisible = true))
                     },
                     onOpenWith = onOpenWith,
-                    onShare = onShare
+                    onShare = onShare,
+                    onOpenCanvas = onOpenCanvas
                 )
             }
         }
@@ -225,7 +228,8 @@ private fun ModelViewerOverflowMenu(
     onResetView: () -> Unit,
     onInfo: () -> Unit,
     onOpenWith: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onOpenCanvas: () -> Unit = {}
 ) {
     var menuVisible by remember { mutableStateOf(false) }
     Box {
@@ -252,6 +256,12 @@ private fun ModelViewerOverflowMenu(
             modifier = Modifier.width(220.dp)
         ) {
             val menuActions = listOf<@Composable () -> Unit>(
+                {
+                    ModelViewerMenuItem(R.string.canvas_title, Icons.Default.Draw) {
+                        menuVisible = false
+                        onOpenCanvas()
+                    }
+                },
                 {
                     ModelViewerMenuItem(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
                         menuVisible = false
