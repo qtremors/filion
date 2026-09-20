@@ -139,8 +139,17 @@
     <string name="canvas_shape_line">Line</string>
     <string name="canvas_shape_rectangle">Rectangle</string>
     <string name="canvas_shape_circle">Circle</string>
+    <string name="canvas_shape_triangle">Triangle</string>
     <string name="canvas_shape_outline">Outline</string>
     <string name="canvas_shape_fill">Fill</string>
+    <string name="canvas_style_normal">Normal</string>
+    <string name="canvas_style_smooth">Smooth</string>
+    <string name="canvas_style_rough">Rough</string>
+    <string name="canvas_preset_fine">Fine</string>
+    <string name="canvas_preset_regular">Regular</string>
+    <string name="canvas_preset_medium">Medium</string>
+    <string name="canvas_preset_bold">Bold</string>
+    <string name="canvas_color_palette">Color Palette</string>
     <string name="canvas_arrow_style">Arrow Style</string>
     <string name="canvas_text_add">Add Text</string>
     <string name="canvas_text_edit">Edit Text</string>
@@ -172,4 +181,7 @@
     <string name="canvas_reset_zoom">Reset Zoom</string>
     <string name="canvas_text_delete">Delete text</string>
     <string name="canvas_export_preview">Canvas export preview</string>
+    <string name="canvas_pen_style">Style</string>
+    <string name="canvas_collapse_toolbar">Collapse toolbar</string>
+    <string name="canvas_expand_toolbar">Expand toolbar</string>
 </resources>

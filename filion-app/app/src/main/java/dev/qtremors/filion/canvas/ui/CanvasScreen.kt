@@ -10,35 +10,23 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,17 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.state.CanvasPanelType
 import dev.qtremors.filion.canvas.state.CanvasState
-import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.ui.FilionScreenScaffold
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,7 +54,6 @@ fun CanvasScreen(
     val isDark = isSystemInDarkTheme()
     val initialColor = if (isDark) Color(0xFFE2E2E6) else Color(0xFF1A1C1E)
     val state = remember { CanvasState(initialColor = initialColor) }
-    val haptic = LocalHapticFeedback.current
 
     var pendingTextPosition by remember { mutableStateOf<Offset?>(null) }
 
@@ -92,128 +75,12 @@ fun CanvasScreen(
 
     FilionScreenScaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.canvas_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.canvas_description),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.bounceClickable(onClick = onNavigateBack)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
-                        )
-                    }
-                },
-                actions = {
-                    // Undo
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            state.undo()
-                        },
-                        enabled = state.canUndo
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = stringResource(R.string.canvas_undo),
-                            tint = if (state.canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        )
-                    }
-
-                    // Redo
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            state.redo()
-                        },
-                        enabled = state.canRedo
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Redo,
-                            contentDescription = stringResource(R.string.canvas_redo),
-                            tint = if (state.canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        )
-                    }
-
-                    // Background Mode Switcher
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            state.backgroundMode = when (state.backgroundMode) {
-                                CanvasBackgroundMode.PLAIN -> CanvasBackgroundMode.DOTS
-                                CanvasBackgroundMode.DOTS -> CanvasBackgroundMode.GRID
-                                CanvasBackgroundMode.GRID -> CanvasBackgroundMode.TRANSPARENT
-                                CanvasBackgroundMode.TRANSPARENT -> CanvasBackgroundMode.PLAIN
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.GridOn,
-                            contentDescription = stringResource(R.string.canvas_background)
-                        )
-                    }
-
-                    // Clear Canvas
-                    IconButton(
-                        onClick = {
-                            if (state.strokes.isNotEmpty() || state.textItems.isNotEmpty()) {
-                                state.showClearDialog = true
-                            }
-                        },
-                        enabled = state.strokes.isNotEmpty() || state.textItems.isNotEmpty()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = stringResource(R.string.canvas_clear),
-                            tint = if (state.strokes.isNotEmpty() || state.textItems.isNotEmpty()) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            }
-                        )
-                    }
-
-                    // Export / Share
-                    IconButton(
-                        onClick = {
-                            state.closePanels()
-                            state.showCropExport = true
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.IosShare,
-                            contentDescription = stringResource(R.string.canvas_export),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { innerPadding ->
+        topBar = {}
+    ) { _ ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Viewport
+            // Edge-to-edge drawing viewport
             CanvasViewport(
                 state = state,
                 surfaceColor = surfaceColor,
@@ -224,6 +91,35 @@ fun CanvasScreen(
                 }
             )
 
+            // Top Floating Toolbar overlay
+            CanvasTopToolbar(
+                onNavigateBack = onNavigateBack,
+                canUndo = state.canUndo,
+                onUndo = { state.undo() },
+                canRedo = state.canRedo,
+                onRedo = { state.redo() },
+                backgroundMode = state.backgroundMode,
+                onCycleBackground = {
+                    state.backgroundMode = when (state.backgroundMode) {
+                        CanvasBackgroundMode.PLAIN -> CanvasBackgroundMode.DOTS
+                        CanvasBackgroundMode.DOTS -> CanvasBackgroundMode.GRID
+                        CanvasBackgroundMode.GRID -> CanvasBackgroundMode.TRANSPARENT
+                        CanvasBackgroundMode.TRANSPARENT -> CanvasBackgroundMode.PLAIN
+                    }
+                },
+                canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty(),
+                onClear = {
+                    if (state.strokes.isNotEmpty() || state.textItems.isNotEmpty()) {
+                        state.showClearDialog = true
+                    }
+                },
+                onExport = {
+                    state.closePanels()
+                    state.showCropExport = true
+                },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
             // Reset Zoom Floating Button
             AnimatedVisibility(
                 visible = state.zoomScale != 1f || state.panOffset != Offset.Zero,
@@ -231,7 +127,8 @@ fun CanvasScreen(
                 exit = scaleOut() + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(16.dp)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, start = 16.dp)
             ) {
                 FilledTonalButton(
                     onClick = { state.resetZoomAndPan() },
@@ -250,7 +147,7 @@ fun CanvasScreen(
                 }
             }
 
-            // Floating Panels and Toolbar container
+            // Floating Panels and Bottom Toolbar container
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -300,7 +197,7 @@ fun CanvasScreen(
                     )
                 }
 
-                // Primary Bottom Floating Toolbar
+                // Primary Bottom Floating Toolbar (collapsible / expandable)
                 CanvasFloatingToolbar(
                     currentTool = state.activeTool,
                     onSelectTool = { tool ->
@@ -311,7 +208,11 @@ fun CanvasScreen(
                     onOpenPanel = { panel ->
                         state.togglePanel(panel)
                     },
-                    activePanel = state.activePanel
+                    activePanel = state.activePanel,
+                    isExpanded = state.isToolbarExpanded,
+                    onToggleExpand = {
+                        state.isToolbarExpanded = !state.isToolbarExpanded
+                    }
                 )
             }
 

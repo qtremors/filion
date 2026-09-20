@@ -28,5 +28,6 @@ enum class PenStyle {
 enum class CanvasShapeType {
     LINE,
     RECTANGLE,
-    CIRCLE
+    CIRCLE,
+    TRIANGLE
 }

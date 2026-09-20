@@ -219,6 +219,25 @@ object CanvasStrokeRenderer {
                     )
                 }
             }
+            CanvasShapeType.TRIANGLE -> {
+                val left = min(start.x, end.x)
+                val right = kotlin.math.max(start.x, end.x)
+                val top = min(start.y, end.y)
+                val bottom = kotlin.math.max(start.y, end.y)
+                val topX = (left + right) / 2f
+
+                val trianglePath = Path().apply {
+                    moveTo(topX, top)
+                    lineTo(right, bottom)
+                    lineTo(left, bottom)
+                    close()
+                }
+                if (isFilled) {
+                    drawPath(trianglePath, color = color, style = Fill)
+                } else {
+                    drawPath(trianglePath, color = color, style = Stroke(width = width, join = StrokeJoin.Round))
+                }
+            }
         }
     }
 
@@ -311,6 +330,21 @@ object CanvasStrokeRenderer {
                             CanvasShapeType.CIRCLE -> {
                                 val radius = hypot(end.x - start.x, end.y - start.y)
                                 canvas.drawCircle(start.x, start.y, radius, paint)
+                            }
+                            CanvasShapeType.TRIANGLE -> {
+                                val left = min(start.x, end.x)
+                                val right = kotlin.math.max(start.x, end.x)
+                                val top = min(start.y, end.y)
+                                val bottom = kotlin.math.max(start.y, end.y)
+                                val topX = (left + right) / 2f
+
+                                val trianglePath = android.graphics.Path().apply {
+                                    moveTo(topX, top)
+                                    lineTo(right, bottom)
+                                    lineTo(left, bottom)
+                                    close()
+                                }
+                                canvas.drawPath(trianglePath, paint)
                             }
                         }
                     }

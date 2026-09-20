@@ -22,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +43,7 @@ fun CanvasViewport(
     onTapEmptyForText: (Offset) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     var textDragOffset by remember { mutableStateOf<Offset?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -63,12 +66,16 @@ fun CanvasViewport(
                                 detectDragGestures(
                                     onDragStart = { screenOffset ->
                                         val world = (screenOffset - state.panOffset) / state.zoomScale
-                                        state.eraseStrokesAt(world)
+                                        if (state.eraseStrokesAt(world)) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     },
                                     onDrag = { change, _ ->
                                         change.consume()
                                         val world = (change.position - state.panOffset) / state.zoomScale
-                                        state.eraseStrokesAt(world)
+                                        if (state.eraseStrokesAt(world)) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
                                 )
                             }
@@ -78,6 +85,7 @@ fun CanvasViewport(
                                 detectTapGestures { screenOffset ->
                                     val world = (screenOffset - state.panOffset) / state.zoomScale
                                     state.selectedTextId = null
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onTapEmptyForText(world)
                                 }
                             }
@@ -89,6 +97,7 @@ fun CanvasViewport(
                                         val world = (screenOffset - state.panOffset) / state.zoomScale
                                         state.activeStrokePoints = listOf(world)
                                         state.closePanels()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
                                     onDrag = { change, _ ->
                                         change.consume()
@@ -102,6 +111,7 @@ fun CanvasViewport(
                                     },
                                     onDragEnd = {
                                         state.commitCurrentStroke()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
                                     onDragCancel = {
                                         state.cancelCurrentStroke()

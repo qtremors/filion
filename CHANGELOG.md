@@ -1,10 +1,20 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.1
+> **Version:** 0.1.2
 > **Last Updated:** 2026-09-20
 
 ---
+
+## [0.1.2] - 2026-09-20
+
+- Upgraded Canvas to an edge-to-edge drawing canvas with a floating top overlay toolbar.
+- Added animated, dynamically expanding and shrinking undo and redo controls in the floating top pill.
+- Added a collapsible floating bottom toolbar with smooth spring animations to maximize drawing space.
+- Added geometric triangle shape support with both outline and filled rendering modes.
+- Enhanced stroke eraser precision with continuous line-segment projection distance hit testing.
+- Added a 3-tier expanded color palette with vibrant, pastel, and deep tones.
+- Added tactile haptic feedback during stroke drawing, erasing, and toolbar interactions.
 
 ## [0.1.1] - 2026-09-20
 

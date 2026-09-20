@@ -123,7 +123,12 @@ fun CanvasWidthPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val presets = listOf(2f to "Fine", 6f to "Regular", 14f to "Medium", 28f to "Bold")
+                    val presets = listOf(
+                        2f to stringResource(R.string.canvas_preset_fine),
+                        6f to stringResource(R.string.canvas_preset_regular),
+                        14f to stringResource(R.string.canvas_preset_medium),
+                        28f to stringResource(R.string.canvas_preset_bold)
+                    )
                     presets.forEach { (width, label) ->
                         val selected = kotlin.math.abs(strokeWidth - width) < 1.5f
                         FilterChip(
@@ -144,15 +149,20 @@ fun CanvasWidthPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Style:",
+                        text = stringResource(R.string.canvas_pen_style),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     PenStyle.entries.forEach { style ->
+                        val styleLabel = when (style) {
+                            PenStyle.NORMAL -> stringResource(R.string.canvas_style_normal)
+                            PenStyle.SMOOTH -> stringResource(R.string.canvas_style_smooth)
+                            PenStyle.ROUGH -> stringResource(R.string.canvas_style_rough)
+                        }
                         FilterChip(
                             selected = penStyle == style,
                             onClick = { onPenStyleChange(style) },
-                            label = { Text(style.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                            label = { Text(styleLabel) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -214,6 +224,7 @@ fun CanvasShapePanel(
                             CanvasShapeType.LINE -> stringResource(R.string.canvas_shape_line)
                             CanvasShapeType.RECTANGLE -> stringResource(R.string.canvas_shape_rectangle)
                             CanvasShapeType.CIRCLE -> stringResource(R.string.canvas_shape_circle)
+                            CanvasShapeType.TRIANGLE -> stringResource(R.string.canvas_shape_triangle)
                         }
                         FilterChip(
                             selected = shapeType == shape,

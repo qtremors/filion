@@ -86,21 +86,40 @@ class CanvasState(
         activeStrokePoints = emptyList()
     }
 
-    fun eraseStrokesAt(worldPoint: Offset, radius: Float = 20f) {
+    fun eraseStrokesAt(worldPoint: Offset, radius: Float = 24f): Boolean {
         val radiusSquared = radius * radius
         val removed = strokes.filter { stroke ->
-            stroke.points.any { pt ->
+            if (stroke.points.any { pt ->
                 val dx = pt.x - worldPoint.x
                 val dy = pt.y - worldPoint.y
                 (dx * dx + dy * dy) <= radiusSquared
-            }
+            }) {
+                true
+            } else if (stroke.points.size >= 2) {
+                stroke.points.zipWithNext().any { (p1, p2) ->
+                    val segX = p2.x - p1.x
+                    val segY = p2.y - p1.y
+                    val segLenSq = segX * segX + segY * segY
+                    if (segLenSq == 0f) false
+                    else {
+                        val t = (((worldPoint.x - p1.x) * segX + (worldPoint.y - p1.y) * segY) / segLenSq).coerceIn(0f, 1f)
+                        val projX = p1.x + t * segX
+                        val projY = p1.y + t * segY
+                        val dx = worldPoint.x - projX
+                        val dy = worldPoint.y - projY
+                        (dx * dx + dy * dy) <= radiusSquared
+                    }
+                }
+            } else false
         }
         if (removed.isNotEmpty()) {
             val removedIds = removed.map { it.id }.toSet()
             strokes = strokes.filterNot { it.id in removedIds }
             history.record(CanvasAction.RemoveStrokes(removed))
             updateUndoRedoState()
+            return true
         }
+        return false
     }
 
     fun addText(text: String, position: Offset) {

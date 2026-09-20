@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.qtremors.filion.R
 import dev.qtremors.filion.theme.bounceClickable
 
 private val VIBRANT_PALETTE = listOf(
@@ -61,6 +61,21 @@ private val PASTEL_PALETTE = listOf(
     Color(0xFFF8BBD0), // Pastel Pink
     Color(0xFFD7CCC8), // Pastel Brown
     Color(0xFFCFD8DC)  // Pastel Slate
+)
+
+private val DEEP_PALETTE = listOf(
+    Color(0xFF000000), // Pure black
+    Color(0xFF616161), // Slate
+    Color(0xFFB71C1C), // Deep Red
+    Color(0xFFE65100), // Deep Orange
+    Color(0xFFF57F17), // Deep Amber
+    Color(0xFF1B5E20), // Deep Green
+    Color(0xFF006064), // Deep Teal
+    Color(0xFF0D47A1), // Deep Blue
+    Color(0xFF311B92), // Deep Indigo
+    Color(0xFF880E4F), // Deep Pink
+    Color(0xFF3E2723), // Deep Brown
+    Color(0xFF263238)  // Deep Blue Grey
 )
 
 @Composable
@@ -96,7 +111,7 @@ fun CanvasColorPicker(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Color Palette",
+                    text = stringResource(R.string.canvas_color_palette),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -127,6 +142,23 @@ fun CanvasColorPicker(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PASTEL_PALETTE.forEach { color ->
+                        ColorSwatch(
+                            color = color,
+                            isSelected = selectedColor == color,
+                            onClick = { onColorSelected(color) }
+                        )
+                    }
+                }
+
+                // Deep row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DEEP_PALETTE.forEach { color ->
                         ColorSwatch(
                             color = color,
                             isSelected = selectedColor == color,
