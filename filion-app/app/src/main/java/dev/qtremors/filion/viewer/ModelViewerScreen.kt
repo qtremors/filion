@@ -61,7 +61,7 @@ fun ModelViewerScreen(
     onNavigateBack: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
-    onOpenCanvas: () -> Unit = {}
+    onLoadError: ((Throwable) -> Unit)? = null
 ) {
     var viewerState by remember(reference) { mutableStateOf(ModelViewerState()) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
@@ -191,8 +191,13 @@ fun ModelViewerScreen(
         } catch (error: Throwable) {
             viewerState = viewerState.copy(
                 loading = false,
-                errorMessage = error.localizedMessage ?: modelViewerError
+                errorMessage = if (error is SecurityException) {
+                    context.getString(R.string.model_viewer_permission_denied)
+                } else {
+                    error.localizedMessage ?: modelViewerError
+                }
             )
+            onLoadError?.invoke(error)
         }
     }
 
@@ -249,6 +254,7 @@ fun ModelViewerScreen(
                 ViewerErrorCard(
                     message = message.ifBlank { modelViewerError },
                     onOpenWith = onOpenWith,
+                    onNavigateBack = onNavigateBack,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -256,6 +262,7 @@ fun ModelViewerScreen(
             ModelViewerTopOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible,
                 title = title.ifBlank { reference.substringAfterLast('/') },
+                onNavigateBack = onNavigateBack,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             ModelViewerBottomOverlay(
@@ -265,7 +272,6 @@ fun ModelViewerScreen(
                 onResetView = resetView,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
-                onOpenCanvas = onOpenCanvas,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 

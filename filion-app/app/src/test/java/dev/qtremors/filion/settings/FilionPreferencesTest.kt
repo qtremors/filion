@@ -157,4 +157,31 @@ class FilionPreferencesTest {
         preferences.clearRecentModels()
         assertTrue(preferences.recentModels().isEmpty())
     }
+
+    @Test
+    fun `removeRecentModel removes specific item by URI or canonicalKey`() {
+        val model1 = ModelTarget(
+            uri = Uri.parse("content://media/external/1"),
+            displayName = "Robot.glb",
+            mimeType = "model/gltf-binary",
+            sizeBytes = 1024L,
+            canonicalKey = "content://media/external/1"
+        )
+        val model2 = ModelTarget(
+            uri = Uri.parse("content://media/external/2"),
+            displayName = "Car.glb",
+            mimeType = "model/gltf-binary",
+            sizeBytes = 2048L,
+            canonicalKey = "content://media/external/2"
+        )
+
+        preferences.addRecentModel(model1)
+        preferences.addRecentModel(model2)
+        assertEquals(2, preferences.recentModels().size)
+
+        preferences.removeRecentModel(model1.uri)
+        val remaining = preferences.recentModels()
+        assertEquals(1, remaining.size)
+        assertEquals("Car.glb", remaining.first().displayName)
+    }
 }

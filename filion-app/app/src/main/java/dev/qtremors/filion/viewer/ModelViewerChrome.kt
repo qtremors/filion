@@ -22,9 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -73,6 +74,7 @@ val LocalViewerMarqueeFilenames = staticCompositionLocalOf { false }
 internal fun ModelViewerTopOverlay(
     visible: Boolean,
     title: String,
+    onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val marqueeEnabled = LocalViewerMarqueeFilenames.current
@@ -88,32 +90,49 @@ internal fun ModelViewerTopOverlay(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Column(
-                horizontalAlignment = Alignment.Start,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 4.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
-                )
-                Text(
-                    text = "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}",
-                    color = Color.White.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
-                )
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        tint = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
+                    )
+                    Text(
+                        text = "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}",
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
+                    )
+                }
             }
         }
     }
@@ -127,7 +146,6 @@ internal fun ModelViewerBottomOverlay(
     onResetView: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
-    onOpenCanvas: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -167,8 +185,7 @@ internal fun ModelViewerBottomOverlay(
                         onStateChange(state.copy(activeControl = ModelViewerControl.None, infoVisible = true))
                     },
                     onOpenWith = onOpenWith,
-                    onShare = onShare,
-                    onOpenCanvas = onOpenCanvas
+                    onShare = onShare
                 )
             }
         }
@@ -228,8 +245,7 @@ private fun ModelViewerOverflowMenu(
     onResetView: () -> Unit,
     onInfo: () -> Unit,
     onOpenWith: () -> Unit,
-    onShare: () -> Unit,
-    onOpenCanvas: () -> Unit = {}
+    onShare: () -> Unit
 ) {
     var menuVisible by remember { mutableStateOf(false) }
     Box {
@@ -256,12 +272,6 @@ private fun ModelViewerOverflowMenu(
             modifier = Modifier.width(220.dp)
         ) {
             val menuActions = listOf<@Composable () -> Unit>(
-                {
-                    ModelViewerMenuItem(R.string.canvas_title, Icons.Default.Draw) {
-                        menuVisible = false
-                        onOpenCanvas()
-                    }
-                },
                 {
                     ModelViewerMenuItem(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
                         menuVisible = false

@@ -5,88 +5,90 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Light Scheme Tokens
-val Purple40 = Color(0xFF6750A4)
-val PurpleGrey40 = Color(0xFF625B71)
-val Pink40 = Color(0xFF7D5260)
+// Neutral Slate Scheme Tokens
+val Slate900 = Color(0xFF0F172A)
+val Slate800 = Color(0xFF1E293B)
+val Slate700 = Color(0xFF334155)
+val Slate600 = Color(0xFF475569)
+val Slate500 = Color(0xFF64748B)
+val Slate400 = Color(0xFF94A3B8)
+val Slate300 = Color(0xFFCBD5E1)
+val Slate200 = Color(0xFFE2E8F0)
+val Slate100 = Color(0xFFF1F5F9)
+val Slate50 = Color(0xFFF8FAFC)
 
-// Dark Scheme Tokens
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-// Baseline Dynamic / Standard Light Scheme
+// Baseline Neutral Light Scheme
 val LightColorScheme = lightColorScheme(
-    primary = Purple40,
+    primary = Slate900,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEADDFF),
-    onPrimaryContainer = Color(0xFF21005D),
-    secondary = PurpleGrey40,
+    primaryContainer = Slate200,
+    onPrimaryContainer = Slate900,
+    secondary = Slate700,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE8DEF8),
-    onSecondaryContainer = Color(0xFF1D192B),
-    tertiary = Pink40,
+    secondaryContainer = Slate100,
+    onSecondaryContainer = Slate800,
+    tertiary = Slate600,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFD8E4),
-    onTertiaryContainer = Color(0xFF31111D),
-    background = Color(0xFFFEF7FF),
-    onBackground = Color(0xFF1D1B20),
-    surface = Color(0xFFFEF7FF),
-    onSurface = Color(0xFF1D1B20),
-    surfaceVariant = Color(0xFFE7E0EC),
-    onSurfaceVariant = Color(0xFF49454F),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F2FA),
-    surfaceContainer = Color(0xFFF3EDF7),
-    surfaceContainerHigh = Color(0xFFECE6F0),
-    surfaceContainerHighest = Color(0xFFE6E0E9),
-    outline = Color(0xFF79747E),
-    outlineVariant = Color(0xFFCAC4D0)
+    tertiaryContainer = Slate200,
+    onTertiaryContainer = Slate900,
+    background = Color(0xFFFAFAFA),
+    onBackground = Slate900,
+    surface = Color(0xFFFAFAFA),
+    onSurface = Slate900,
+    surfaceVariant = Slate100,
+    onSurfaceVariant = Slate600,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF5F5F7),
+    surfaceContainer = Color(0xFFECECEE),
+    surfaceContainerHigh = Color(0xFFE4E4E7),
+    surfaceContainerHighest = Color(0xFFDCDCE0),
+    outline = Slate400,
+    outlineVariant = Slate300
 )
 
-// Baseline Dynamic / Standard Dark Scheme
+// Baseline Neutral Dark Scheme
 val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF4F378B),
-    onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = PurpleGrey80,
-    onSecondary = Color(0xFF332D41),
-    secondaryContainer = Color(0xFF4A4458),
-    onSecondaryContainer = Color(0xFFE8DEF8),
-    tertiary = Pink80,
-    onTertiary = Color(0xFF492532),
-    tertiaryContainer = Color(0xFF633B48),
-    onTertiaryContainer = Color(0xFFFFD8E4),
-    background = Color(0xFF141318),
-    onBackground = Color(0xFFE6E0E9),
-    surface = Color(0xFF141318),
-    onSurface = Color(0xFFE6E0E9),
-    surfaceVariant = Color(0xFF49454F),
-    onSurfaceVariant = Color(0xFFCAC4D0),
-    surfaceContainerLowest = Color(0xFF0F0D13),
-    surfaceContainerLow = Color(0xFF1D1B20),
-    surfaceContainer = Color(0xFF211F26),
-    surfaceContainerHigh = Color(0xFF2B2930),
-    surfaceContainerHighest = Color(0xFF36343B),
-    outline = Color(0xFF938F99),
-    outlineVariant = Color(0xFF49454F)
+    primary = Slate100,
+    onPrimary = Slate900,
+    primaryContainer = Slate800,
+    onPrimaryContainer = Slate100,
+    secondary = Slate300,
+    onSecondary = Slate900,
+    secondaryContainer = Slate800,
+    onSecondaryContainer = Slate200,
+    tertiary = Slate400,
+    onTertiary = Slate900,
+    tertiaryContainer = Slate700,
+    onTertiaryContainer = Slate100,
+    background = Color(0xFF121214),
+    onBackground = Color(0xFFEDEDF0),
+    surface = Color(0xFF121214),
+    onSurface = Color(0xFFEDEDF0),
+    surfaceVariant = Color(0xFF222226),
+    onSurfaceVariant = Slate400,
+    surfaceContainerLowest = Color(0xFF0C0C0E),
+    surfaceContainerLow = Color(0xFF16161A),
+    surfaceContainer = Color(0xFF1C1C21),
+    surfaceContainerHigh = Color(0xFF25252B),
+    surfaceContainerHighest = Color(0xFF2E2E36),
+    outline = Slate500,
+    outlineVariant = Slate700
 )
 
 // OLED (Pure Black) Color Scheme
 val OledColorScheme = darkColorScheme(
-    primary = Purple80,
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF4F378B),
-    onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = PurpleGrey80,
-    onSecondary = Color(0xFF332D41),
-    secondaryContainer = Color(0xFF4A4458),
-    onSecondaryContainer = Color(0xFFE8DEF8),
-    tertiary = Pink80,
-    onTertiary = Color(0xFF492532),
-    tertiaryContainer = Color(0xFF633B48),
-    onTertiaryContainer = Color(0xFFFFD8E4),
+    primary = Slate100,
+    onPrimary = Color.Black,
+    primaryContainer = Slate800,
+    onPrimaryContainer = Slate100,
+    secondary = Slate300,
+    onSecondary = Color.Black,
+    secondaryContainer = Slate800,
+    onSecondaryContainer = Slate200,
+    tertiary = Slate400,
+    onTertiary = Color.Black,
+    tertiaryContainer = Slate700,
+    onTertiaryContainer = Slate100,
     background = Color.Black,
     surface = Color.Black,
     surfaceVariant = Color(0xFF121212),

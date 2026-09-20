@@ -115,27 +115,64 @@ object CanvasStrokeRenderer {
             return
         }
 
-        val path = Path()
-        path.moveTo(points[0].x, points[0].y)
+        val renderPoints = when (penStyle) {
+            PenStyle.SMOOTH -> smoothPoints(points)
+            PenStyle.ROUGH -> roughenPoints(points, width)
+            PenStyle.NORMAL -> points
+        }
 
-        for (i in 1 until points.size) {
-            val prev = points[i - 1]
-            val curr = points[i]
+        val path = Path()
+        path.moveTo(renderPoints[0].x, renderPoints[0].y)
+
+        for (i in 1 until renderPoints.size) {
+            val prev = renderPoints[i - 1]
+            val curr = renderPoints[i]
             val midX = (prev.x + curr.x) / 2f
             val midY = (prev.y + curr.y) / 2f
             path.quadraticTo(prev.x, prev.y, midX, midY)
         }
-        path.lineTo(points.last().x, points.last().y)
+        path.lineTo(renderPoints.last().x, renderPoints.last().y)
 
         drawPath(path, color = drawColor, style = strokeStyle)
+    }
+
+    private fun smoothPoints(points: List<Offset>): List<Offset> {
+        if (points.size < 3) return points
+        val result = ArrayList<Offset>(points.size)
+        result.add(points.first())
+        for (i in 1 until points.size - 1) {
+            val p0 = points[i - 1]
+            val p1 = points[i]
+            val p2 = points[i + 1]
+            val sx = 0.25f * p0.x + 0.5f * p1.x + 0.25f * p2.x
+            val sy = 0.25f * p0.y + 0.5f * p1.y + 0.25f * p2.y
+            result.add(Offset(sx, sy))
+        }
+        result.add(points.last())
+        return result
+    }
+
+    private fun roughenPoints(points: List<Offset>, strokeWidth: Float): List<Offset> {
+        if (points.size < 3) return points
+        val maxJitter = (strokeWidth * 0.2f).coerceIn(0.5f, 3.5f)
+        val result = ArrayList<Offset>(points.size)
+        result.add(points.first())
+        for (i in 1 until points.size - 1) {
+            val pt = points[i]
+            val jx = (kotlin.math.sin(i * 12.9898) * maxJitter).toFloat()
+            val jy = (kotlin.math.cos(i * 78.233) * maxJitter).toFloat()
+            result.add(Offset(pt.x + jx, pt.y + jy))
+        }
+        result.add(points.last())
+        return result
     }
 
     fun DrawScope.drawArrow(start: Offset, end: Offset, color: Color, width: Float) {
         val dx = (end.x - start.x).toDouble()
         val dy = (end.y - start.y).toDouble()
         val angle = atan2(dy, dx)
-        val arrowLength = (width * 3.5f).coerceIn(14f, 44f)
-        val wingAngle = Math.PI / 6.5
+        val arrowLength = (width * 3.5f).coerceIn(16f, 48f)
+        val wingAngle = Math.PI / 6.0
 
         val wing1 = Offset(
             (end.x - arrowLength * cos(angle - wingAngle)).toFloat(),
@@ -146,8 +183,8 @@ object CanvasStrokeRenderer {
             (end.y - arrowLength * sin(angle + wingAngle)).toFloat()
         )
         val arrowBase = Offset(
-            (end.x - arrowLength * 0.7f * cos(angle)).toFloat(),
-            (end.y - arrowLength * 0.7f * sin(angle)).toFloat()
+            (end.x - arrowLength * 0.75f * cos(angle)).toFloat(),
+            (end.y - arrowLength * 0.75f * sin(angle)).toFloat()
         )
 
         drawLine(
@@ -161,6 +198,7 @@ object CanvasStrokeRenderer {
         val headPath = Path().apply {
             moveTo(end.x, end.y)
             lineTo(wing1.x, wing1.y)
+            lineTo(arrowBase.x, arrowBase.y)
             lineTo(wing2.x, wing2.y)
             close()
         }
@@ -286,21 +324,22 @@ object CanvasStrokeRenderer {
                         val dx = (end.x - start.x).toDouble()
                         val dy = (end.y - start.y).toDouble()
                         val angle = atan2(dy, dx)
-                        val arrowLength = (stroke.strokeWidth * 3.5f).coerceIn(14f, 44f)
-                        val wingAngle = Math.PI / 6.5
+                        val arrowLength = (stroke.strokeWidth * 3.5f).coerceIn(16f, 48f)
+                        val wingAngle = Math.PI / 6.0
 
                         val wing1X = (end.x - arrowLength * cos(angle - wingAngle)).toFloat()
                         val wing1Y = (end.y - arrowLength * sin(angle - wingAngle)).toFloat()
                         val wing2X = (end.x - arrowLength * cos(angle + wingAngle)).toFloat()
                         val wing2Y = (end.y - arrowLength * sin(angle + wingAngle)).toFloat()
-                        val basePointX = (end.x - arrowLength * 0.7f * cos(angle)).toFloat()
-                        val basePointY = (end.y - arrowLength * 0.7f * sin(angle)).toFloat()
+                        val basePointX = (end.x - arrowLength * 0.75f * cos(angle)).toFloat()
+                        val basePointY = (end.y - arrowLength * 0.75f * sin(angle)).toFloat()
 
                         canvas.drawLine(start.x, start.y, basePointX, basePointY, paint)
 
                         val headPath = android.graphics.Path().apply {
                             moveTo(end.x, end.y)
                             lineTo(wing1X, wing1Y)
+                            lineTo(basePointX, basePointY)
                             lineTo(wing2X, wing2Y)
                             close()
                         }
@@ -353,14 +392,24 @@ object CanvasStrokeRenderer {
             }
         }
 
-        // Draw text items
+        // Draw text items with multi-line and font style support
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
         for (item in textItems) {
             textPaint.color = item.color.toArgb()
             textPaint.textSize = item.fontSizeSp * 2.5f
-            canvas.drawText(item.text, item.position.x, item.position.y + textPaint.textSize, textPaint)
+            textPaint.typeface = when (item.fontStyle) {
+                dev.qtremors.filion.canvas.model.CanvasFontStyle.SANS -> android.graphics.Typeface.SANS_SERIF
+                dev.qtremors.filion.canvas.model.CanvasFontStyle.CURSIVE -> android.graphics.Typeface.create("cursive", android.graphics.Typeface.NORMAL)
+                dev.qtremors.filion.canvas.model.CanvasFontStyle.SERIF -> android.graphics.Typeface.SERIF
+                dev.qtremors.filion.canvas.model.CanvasFontStyle.MONOSPACE -> android.graphics.Typeface.MONOSPACE
+            }
+            val lines = item.text.split("\n")
+            val lineHeight = textPaint.fontSpacing
+            lines.forEachIndexed { lineIdx, line ->
+                canvas.drawText(line, item.position.x, item.position.y + textPaint.textSize + lineIdx * lineHeight, textPaint)
+            }
         }
     }
 }

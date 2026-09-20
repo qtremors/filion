@@ -6,11 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import dev.qtremors.filion.canvas.drawing.CanvasProjectSnapshot
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasStroke
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
+import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 import dev.qtremors.filion.canvas.model.PenStyle
 
 /**
@@ -22,7 +24,8 @@ enum class CanvasPanelType {
     COLOR,
     SHAPE,
     ARROW,
-    TEXT_OPTIONS
+    TEXT_OPTIONS,
+    BACKGROUND
 }
 
 /**
@@ -39,7 +42,13 @@ class CanvasState(
     var penStyle by mutableStateOf(PenStyle.NORMAL)
     var shapeType by mutableStateOf(CanvasShapeType.RECTANGLE)
     var shapeFilled by mutableStateOf(false)
+    var shapeStrokeWidth by mutableFloatStateOf(6f)
+    var arrowWidth by mutableFloatStateOf(6f)
     var backgroundMode by mutableStateOf(CanvasBackgroundMode.PLAIN)
+    var customBackgroundColor by mutableStateOf<Color?>(null)
+    var underlayImage by mutableStateOf<CanvasUnderlayImage?>(null)
+    var isToneInverted by mutableStateOf(false)
+    var isTopMenuOpen by mutableStateOf(false)
 
     var strokes by mutableStateOf<List<CanvasStroke>>(emptyList())
     var activeStrokePoints by mutableStateOf<List<Offset>>(emptyList())
@@ -59,17 +68,25 @@ class CanvasState(
     var editingTextItem by mutableStateOf<CanvasTextItem?>(null)
     var showAddTextDialog by mutableStateOf(false)
 
-    private fun updateUndoRedoState() {
+    var onChangeListener: (() -> Unit)? = null
+
+    private fun notifyChanged() {
         canUndo = history.canUndo
         canRedo = history.canRedo
+        onChangeListener?.invoke()
     }
 
     fun commitCurrentStroke() {
         if (activeStrokePoints.isEmpty()) return
+        val effectiveWidth = when (activeTool) {
+            CanvasTool.ARROW -> arrowWidth
+            CanvasTool.SHAPE -> shapeStrokeWidth
+            else -> strokeWidth
+        }
         val stroke = CanvasStroke(
             points = activeStrokePoints,
             color = activeColor,
-            strokeWidth = strokeWidth,
+            strokeWidth = effectiveWidth,
             tool = activeTool,
             penStyle = penStyle,
             shapeType = shapeType,
@@ -79,7 +96,7 @@ class CanvasState(
         strokes = strokes + stroke
         activeStrokePoints = emptyList()
         history.record(CanvasAction.AddStroke(stroke))
-        updateUndoRedoState()
+        notifyChanged()
     }
 
     fun cancelCurrentStroke() {
@@ -116,7 +133,7 @@ class CanvasState(
             val removedIds = removed.map { it.id }.toSet()
             strokes = strokes.filterNot { it.id in removedIds }
             history.record(CanvasAction.RemoveStrokes(removed))
-            updateUndoRedoState()
+            notifyChanged()
             return true
         }
         return false
@@ -132,14 +149,14 @@ class CanvasState(
         )
         textItems = textItems + newItem
         history.record(CanvasAction.AddText(newItem))
-        updateUndoRedoState()
+        notifyChanged()
     }
 
     fun updateText(updated: CanvasTextItem) {
         val old = textItems.find { it.id == updated.id } ?: return
         textItems = textItems.map { if (it.id == updated.id) updated else it }
         history.record(CanvasAction.EditText(old, updated))
-        updateUndoRedoState()
+        notifyChanged()
     }
 
     fun removeText(id: Long) {
@@ -147,31 +164,70 @@ class CanvasState(
         textItems = textItems.filterNot { it.id == id }
         if (selectedTextId == id) selectedTextId = null
         history.record(CanvasAction.RemoveText(item))
-        updateUndoRedoState()
+        notifyChanged()
+    }
+
+    fun setUnderlay(image: CanvasUnderlayImage) {
+        val old = underlayImage
+        underlayImage = image
+        history.record(CanvasAction.SetUnderlay(old, image))
+        notifyChanged()
+    }
+
+    fun removeUnderlay() {
+        if (underlayImage == null) return
+        val old = underlayImage
+        underlayImage = null
+        history.record(CanvasAction.SetUnderlay(old, null))
+        notifyChanged()
+    }
+
+    fun setCustomBackground(color: Color?) {
+        customBackgroundColor = color
+        notifyChanged()
+    }
+
+    fun setBgMode(mode: CanvasBackgroundMode) {
+        backgroundMode = mode
+        notifyChanged()
+    }
+
+    fun loadSnapshot(snapshot: CanvasProjectSnapshot) {
+        strokes = snapshot.strokes
+        textItems = snapshot.textItems
+        backgroundMode = snapshot.backgroundMode
+        customBackgroundColor = snapshot.customBackgroundColor
+        isToneInverted = snapshot.isToneInverted
+        underlayImage = snapshot.underlayImage
+        history.clear()
+        notifyChanged()
     }
 
     fun undo() {
-        val result = history.undo(strokes, textItems) ?: return
-        strokes = result.first
-        textItems = result.second
-        updateUndoRedoState()
+        val result = history.undoFull(strokes, textItems, underlayImage) ?: return
+        strokes = result.strokes
+        textItems = result.texts
+        underlayImage = result.underlayImage
+        notifyChanged()
     }
 
     fun redo() {
-        val result = history.redo(strokes, textItems) ?: return
-        strokes = result.first
-        textItems = result.second
-        updateUndoRedoState()
+        val result = history.redoFull(strokes, textItems, underlayImage) ?: return
+        strokes = result.strokes
+        textItems = result.texts
+        underlayImage = result.underlayImage
+        notifyChanged()
     }
 
     fun clearCanvas() {
-        if (strokes.isEmpty() && textItems.isEmpty()) return
-        history.record(CanvasAction.Clear(strokes, textItems))
+        if (strokes.isEmpty() && textItems.isEmpty() && underlayImage == null) return
+        history.record(CanvasAction.Clear(strokes, textItems, underlayImage))
         strokes = emptyList()
         textItems = emptyList()
         activeStrokePoints = emptyList()
         selectedTextId = null
-        updateUndoRedoState()
+        underlayImage = null
+        notifyChanged()
     }
 
     fun resetZoomAndPan() {
@@ -185,5 +241,32 @@ class CanvasState(
 
     fun closePanels() {
         activePanel = CanvasPanelType.NONE
+    }
+
+    fun invertTones() {
+        isToneInverted = !isToneInverted
+        strokes = strokes.map { stroke ->
+            stroke.copy(color = invertToneIfMonochrome(stroke.color))
+        }
+        textItems = textItems.map { textItem ->
+            textItem.copy(color = invertToneIfMonochrome(textItem.color))
+        }
+        activeColor = invertToneIfMonochrome(activeColor)
+        notifyChanged()
+    }
+
+    private fun invertToneIfMonochrome(c: Color): Color {
+        val r = c.red
+        val g = c.green
+        val b = c.blue
+        val delta = maxOf(r, g, b) - minOf(r, g, b)
+        // Invert only if color is monochromatic/grayscale (delta < 0.15f)
+        return if (delta < 0.15f) {
+            if (c == Color.Black) Color.White
+            else if (c == Color.White) Color.Black
+            else Color(1f - r, 1f - g, 1f - b, c.alpha)
+        } else {
+            c
+        }
     }
 }

@@ -186,14 +186,26 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                BackHandler(enabled = activeTarget == null && destinationStack.size > 1) {
+                val activeScreen = when {
+                    destinationStack.last() == AppDestination.CANVAS -> ActiveScreen.Canvas
+                    activeTarget != null -> ActiveScreen.Viewer(activeTarget!!)
+                    else -> ActiveScreen.NavDestination(destinationStack.last())
+                }
+
+                BackHandler(enabled = activeScreen is ActiveScreen.NavDestination && destinationStack.size > 1) {
                     destinationStack = destinationStack.pop()
                 }
 
                 val pickerLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.GetContent(),
+                    contract = ActivityResultContracts.OpenDocument(),
                     onResult = { uri ->
                         if (uri != null) {
+                            runCatching {
+                                contentResolver.takePersistableUriPermission(
+                                    uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
                             val displayName = queryColumn(uri, OpenableColumns.DISPLAY_NAME) { cursor, index -> cursor.getString(index) }
                                 ?: uri.lastPathSegment
                                 ?: "Model.glb"
@@ -280,33 +292,38 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     AnimatedContent(
-                        targetState = activeTarget,
+                        targetState = activeScreen,
                         transitionSpec = {
                             fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
                                 fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                         },
-                        label = "modelViewerTransition"
-                    ) { target ->
-                        if (target != null) {
-                            ModelViewerScreen(
-                                reference = target.uri.toString(),
-                                title = target.displayName,
-                                sizeBytes = target.sizeBytes,
-                                mimeType = target.mimeType,
+                        label = "activeScreenTransition"
+                    ) { screen ->
+                        when (screen) {
+                            ActiveScreen.Canvas -> CanvasScreen(
+                                onNavigateBack = { destinationStack = destinationStack.pop() }
+                            )
+                            is ActiveScreen.Viewer -> ModelViewerScreen(
+                                reference = screen.target.uri.toString(),
+                                title = screen.target.displayName,
+                                sizeBytes = screen.target.sizeBytes,
+                                mimeType = screen.target.mimeType,
                                 onNavigateBack = { activeTarget = null },
-                                onShare = { shareTarget(target) },
-                                onOpenWith = { openTargetWithChooser(target) },
-                                onOpenCanvas = {
-                                    destinationStack = destinationStack.push(AppDestination.CANVAS)
+                                onShare = { shareTarget(screen.target) },
+                                onOpenWith = { openTargetWithChooser(screen.target) },
+                                onLoadError = { error ->
+                                    if (error is SecurityException) {
+                                        preferences.removeRecentModel(screen.target.uri)
+                                        recentModels = preferences.recentModels()
+                                    }
                                 }
                             )
-                        } else {
-                            when (destinationStack.last()) {
+                            is ActiveScreen.NavDestination -> when (screen.destination) {
                                 AppDestination.HOME -> HomeScreen(
                                     localModels = localModels,
                                     folders = savedFolderItems,
                                     recentModels = recentModels,
-                                    onSelectFile = { pickerLauncher.launch("*/*") },
+                                    onSelectFile = { pickerLauncher.launch(arrayOf("*/*")) },
                                     onSelectLocalModel = openModelTarget,
                                     onAddFolder = { folderPickerLauncher.launch(null) },
                                     onOpenSettings = {
@@ -372,6 +389,12 @@ class MainActivity : ComponentActivity() {
 
     private fun resolveModelTarget(intent: Intent): ModelTarget? {
         val uri = intent.data ?: intent.clipData?.getItemAt(0)?.uri ?: return null
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         val displayName = queryColumn(uri, OpenableColumns.DISPLAY_NAME) { cursor, index -> cursor.getString(index) }
             ?: uri.lastPathSegment
             ?: "Model.glb"
@@ -573,4 +596,11 @@ private fun scanTreeUri(
         }
     }
 }
+
+private sealed interface ActiveScreen {
+    data object Canvas : ActiveScreen
+    data class Viewer(val target: ModelTarget) : ActiveScreen
+    data class NavDestination(val destination: AppDestination) : ActiveScreen
+}
+
 

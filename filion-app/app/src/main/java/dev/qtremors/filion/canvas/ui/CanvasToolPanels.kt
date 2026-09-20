@@ -8,19 +8,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChangeHistory
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -45,8 +52,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.qtremors.filion.R
+import dev.qtremors.filion.canvas.model.CanvasFontStyle
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.PenStyle
@@ -99,8 +109,7 @@ fun CanvasWidthPanel(
                     )
                     // Visual stroke width preview dot
                     Box(
-                        modifier = Modifier
-                            .size(36.dp),
+                        modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -120,7 +129,9 @@ fun CanvasWidthPanel(
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val presets = listOf(
@@ -134,7 +145,18 @@ fun CanvasWidthPanel(
                         FilterChip(
                             selected = selected,
                             onClick = { onStrokeWidthChange(width) },
-                            label = { Text(label) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width.dp.coerceIn(4.dp, 16.dp))
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                             else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                )
+                            },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -143,31 +165,44 @@ fun CanvasWidthPanel(
                     }
                 }
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.canvas_pen_style),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    PenStyle.entries.forEach { style ->
-                        val styleLabel = when (style) {
-                            PenStyle.NORMAL -> stringResource(R.string.canvas_style_normal)
-                            PenStyle.SMOOTH -> stringResource(R.string.canvas_style_smooth)
-                            PenStyle.ROUGH -> stringResource(R.string.canvas_style_rough)
-                        }
-                        FilterChip(
-                            selected = penStyle == style,
-                            onClick = { onPenStyleChange(style) },
-                            label = { Text(styleLabel) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PenStyle.entries.forEach { style ->
+                            val (styleIcon, styleLabel) = when (style) {
+                                PenStyle.NORMAL -> Icons.Default.Draw to stringResource(R.string.canvas_style_normal)
+                                PenStyle.SMOOTH -> Icons.Default.Gesture to stringResource(R.string.canvas_style_smooth)
+                                PenStyle.ROUGH -> Icons.Default.Grain to stringResource(R.string.canvas_style_rough)
+                            }
+                            FilterChip(
+                                selected = penStyle == style,
+                                onClick = { onPenStyleChange(style) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = styleIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                label = { Text(styleLabel, maxLines = 1, softWrap = false) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -181,6 +216,9 @@ fun CanvasShapePanel(
     onShapeTypeChange: (CanvasShapeType) -> Unit,
     isFilled: Boolean,
     onFilledChange: (Boolean) -> Unit,
+    shapeStrokeWidth: Float,
+    onShapeStrokeWidthChange: (Float) -> Unit,
+    activeColor: Color,
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -209,27 +247,53 @@ fun CanvasShapePanel(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.canvas_tool_shape),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.canvas_tool_shape),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(shapeStrokeWidth.dp.coerceIn(2.dp, 34.dp))
+                                .clip(CircleShape)
+                                .background(activeColor)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CanvasShapeType.entries.forEach { shape ->
-                        val label = when (shape) {
-                            CanvasShapeType.LINE -> stringResource(R.string.canvas_shape_line)
-                            CanvasShapeType.RECTANGLE -> stringResource(R.string.canvas_shape_rectangle)
-                            CanvasShapeType.CIRCLE -> stringResource(R.string.canvas_shape_circle)
-                            CanvasShapeType.TRIANGLE -> stringResource(R.string.canvas_shape_triangle)
+                        val (icon, label) = when (shape) {
+                            CanvasShapeType.LINE -> Icons.Default.HorizontalRule to stringResource(R.string.canvas_shape_line)
+                            CanvasShapeType.RECTANGLE -> Icons.Default.CropSquare to stringResource(R.string.canvas_shape_rectangle)
+                            CanvasShapeType.CIRCLE -> Icons.Default.Circle to stringResource(R.string.canvas_shape_circle)
+                            CanvasShapeType.TRIANGLE -> Icons.Default.ChangeHistory to stringResource(R.string.canvas_shape_triangle)
                         }
                         FilterChip(
                             selected = shapeType == shape,
                             onClick = { onShapeTypeChange(shape) },
-                            label = { Text(label) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -237,6 +301,13 @@ fun CanvasShapePanel(
                         )
                     }
                 }
+
+                Slider(
+                    value = shapeStrokeWidth,
+                    onValueChange = onShapeStrokeWidthChange,
+                    valueRange = 1f..40f,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (shapeType != CanvasShapeType.LINE) {
                     Row(
@@ -255,6 +326,73 @@ fun CanvasShapePanel(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun CanvasArrowPanel(
+    arrowWidth: Float,
+    onArrowWidthChange: (Float) -> Unit,
+    activeColor: Color,
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { it / 2 },
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+        ) + fadeIn(),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 2 },
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+        ) + fadeOut(),
+        modifier = modifier
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.canvas_arrow_width),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(arrowWidth.dp.coerceIn(2.dp, 34.dp))
+                                .clip(CircleShape)
+                                .background(activeColor)
+                        )
+                    }
+                }
+
+                Slider(
+                    value = arrowWidth,
+                    onValueChange = onArrowWidthChange,
+                    valueRange = 1f..40f,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -319,6 +457,7 @@ fun CanvasTextInputDialog(
 fun CanvasTextOptionsPanel(
     selectedItem: CanvasTextItem,
     onFontSizeChange: (Float) -> Unit,
+    onFontStyleChange: (CanvasFontStyle) -> Unit,
     onDelete: () -> Unit,
     onEdit: () -> Unit,
     visible: Boolean,
@@ -359,7 +498,28 @@ fun CanvasTextOptionsPanel(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Live dynamic "A" character preview
+                        Box(
+                            modifier = Modifier.size(36.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "A",
+                                fontSize = (selectedItem.fontSizeSp * 0.7f).coerceIn(12f, 32f).sp,
+                                color = selectedItem.color,
+                                fontFamily = when (selectedItem.fontStyle) {
+                                    CanvasFontStyle.SANS -> FontFamily.SansSerif
+                                    CanvasFontStyle.CURSIVE -> FontFamily.Cursive
+                                    CanvasFontStyle.SERIF -> FontFamily.Serif
+                                    CanvasFontStyle.MONOSPACE -> FontFamily.Monospace
+                                }
+                            )
+                        }
+
                         TextButton(onClick = onEdit) {
                             Text(stringResource(R.string.canvas_text_edit))
                         }
@@ -376,9 +536,45 @@ fun CanvasTextOptionsPanel(
                 Slider(
                     value = selectedItem.fontSizeSp,
                     onValueChange = onFontSizeChange,
-                    valueRange = 12f..60f,
+                    valueRange = 12f..72f,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Font style selection chips
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.canvas_font_style),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val fontOptions = listOf(
+                            CanvasFontStyle.SANS to stringResource(R.string.canvas_font_sans),
+                            CanvasFontStyle.CURSIVE to stringResource(R.string.canvas_font_cursive),
+                            CanvasFontStyle.SERIF to stringResource(R.string.canvas_font_serif),
+                            CanvasFontStyle.MONOSPACE to stringResource(R.string.canvas_font_mono)
+                        )
+                        fontOptions.forEach { (style, label) ->
+                            FilterChip(
+                                selected = selectedItem.fontStyle == style,
+                                onClick = { onFontStyleChange(style) },
+                                label = { Text(label, maxLines = 1, softWrap = false) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
             }
         }
     }

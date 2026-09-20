@@ -1,18 +1,26 @@
 package dev.qtremors.filion.canvas
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import dev.qtremors.filion.canvas.model.CanvasStroke
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
+import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 import dev.qtremors.filion.canvas.state.CanvasAction
 import dev.qtremors.filion.canvas.state.CanvasHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class CanvasHistoryTest {
 
     @Test
@@ -88,5 +96,24 @@ class CanvasHistoryTest {
         val redone = history.redo(emptyList(), undone.second)
         assertNotNull(redone)
         assertEquals("World", redone!!.second.first().text)
+    }
+
+    @Test
+    fun `underlay action can be undone and redone`() {
+        val history = CanvasHistory()
+        val bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        val underlay = CanvasUnderlayImage(bitmap = bitmap)
+
+        history.record(CanvasAction.SetUnderlay(oldImage = null, newImage = underlay))
+        assertTrue(history.canUndo)
+
+        val undone = history.undoFull(emptyList(), emptyList(), underlay)
+        assertNotNull(undone)
+        assertNull(undone!!.underlayImage)
+
+        val redone = history.redoFull(emptyList(), emptyList(), null)
+        assertNotNull(redone)
+        assertNotNull(redone!!.underlayImage)
+        assertEquals(underlay, redone.underlayImage)
     }
 }

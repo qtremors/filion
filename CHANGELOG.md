@@ -1,10 +1,20 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.2
+> **Version:** 0.1.3
 > **Last Updated:** 2026-09-20
 
 ---
+
+## [0.1.3] - 2026-09-20
+
+- Replaced default purple accents with neutral slate tokens and direct dynamic wallpaper theming.
+- Added canvas background pattern and color preset controls for both drawing and image export.
+- Fixed single-character vertical text wrapping and added typography styles with live font size preview.
+- Added textured pen styles (Smooth and Rough pencil), filled arrowheads, and reference photo underlays.
+- Added native `.filioncanvas` project file export/import and automatic session persistence.
+- Enhanced drawing navigation with continuous pinch-to-zoom/pan, speed-responsive micro-haptics, and soft edge depth scrims.
+- Improved 3D Model Viewer navigation and SAF file permission handling across sessions.
 
 ## [0.1.2] - 2026-09-20
 

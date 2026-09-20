@@ -14,6 +14,7 @@
     <string name="model_viewer_title">Model Viewer</string>
     <string name="model_viewer_loading">Loading model…</string>
     <string name="model_viewer_error">Filion could not render this model.</string>
+    <string name="model_viewer_permission_denied">Access to this file expired or was revoked. Please select the file again.</string>
     <string name="model_viewer_hint">Drag to rotate, pinch to zoom.</string>
     <string name="model_viewer_zoom">Zoom</string>
     <string name="model_viewer_zoom_value">%1$d%%</string>
@@ -184,4 +185,28 @@
     <string name="canvas_pen_style">Style</string>
     <string name="canvas_collapse_toolbar">Collapse toolbar</string>
     <string name="canvas_expand_toolbar">Expand toolbar</string>
+    <string name="canvas_invert_tones">Invert tones</string>
+    <string name="canvas_shape_width">Shape Width</string>
+    <string name="canvas_arrow_width">Arrow Width</string>
+    <string name="canvas_more_options">More options</string>
+    <string name="canvas_bg_color">Background Color</string>
+    <string name="canvas_bg_preset_default">Default</string>
+    <string name="canvas_bg_preset_white">White</string>
+    <string name="canvas_bg_preset_cream">Cream Paper</string>
+    <string name="canvas_bg_preset_mist">Mist</string>
+    <string name="canvas_bg_preset_slate">Slate</string>
+    <string name="canvas_bg_preset_black">AMOLED Black</string>
+    <string name="canvas_bg_transparent_export">Transparent</string>
+    <string name="canvas_underlay_image">Add Image Underlay</string>
+    <string name="canvas_change_underlay_image">Change Image</string>
+    <string name="canvas_remove_underlay_image">Remove Image</string>
+    <string name="canvas_export_project">Export Project (.filioncanvas)</string>
+    <string name="canvas_import_project">Import Project</string>
+    <string name="canvas_project_exported">Canvas project exported</string>
+    <string name="canvas_project_imported">Canvas project imported</string>
+    <string name="canvas_font_style">Font Style</string>
+    <string name="canvas_font_sans">Sans</string>
+    <string name="canvas_font_cursive">Script</string>
+    <string name="canvas_font_serif">Serif</string>
+    <string name="canvas_font_mono">Mono</string>
 </resources>

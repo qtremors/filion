@@ -197,6 +197,25 @@ class FilionPreferences(context: Context) {
         preferences.edit { putString(KEY_RECENT_MODELS, array.toString()) }
     }
 
+    fun removeRecentModel(uri: Uri) {
+        val current = recentModels().toMutableList()
+        current.removeAll { it.uri.toString() == uri.toString() || it.canonicalKey == uri.toString() }
+        val array = JSONArray()
+        for (item in current) {
+            val obj = JSONObject().apply {
+                put("uri", item.uri.toString())
+                put("displayName", item.displayName)
+                put("mimeType", item.mimeType)
+                put("sizeBytes", item.sizeBytes)
+                put("folderName", item.folderName)
+                put("canonicalKey", item.canonicalKey)
+                put("lastOpenedTimestamp", item.lastOpenedTimestamp)
+            }
+            array.put(obj)
+        }
+        preferences.edit { putString(KEY_RECENT_MODELS, array.toString()) }
+    }
+
     fun clearRecentModels() {
         preferences.edit { remove(KEY_RECENT_MODELS) }
     }

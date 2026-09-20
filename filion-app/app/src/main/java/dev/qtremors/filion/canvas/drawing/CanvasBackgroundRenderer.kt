@@ -100,17 +100,19 @@ object CanvasBackgroundRenderer {
         backgroundMode: CanvasBackgroundMode,
         width: Int,
         height: Int,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        customBackgroundColor: Int? = null,
+        isTransparent: Boolean = false
     ) {
-        val bgColor = if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        if (!isTransparent && backgroundMode != CanvasBackgroundMode.TRANSPARENT) {
+            val bgColor = customBackgroundColor ?: if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            canvas.drawColor(bgColor)
+        }
+
         val patternColorInt = if (isDarkTheme) {
             android.graphics.Color.argb(70, 255, 255, 255)
         } else {
             android.graphics.Color.argb(50, 0, 0, 0)
-        }
-
-        if (backgroundMode != CanvasBackgroundMode.TRANSPARENT) {
-            canvas.drawColor(bgColor)
         }
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

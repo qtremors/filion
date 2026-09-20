@@ -74,6 +74,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+
 enum class AspectRatioPreset(val ratio: Float?) {
     FREE(null),
     SQUARE(1f),
@@ -82,12 +88,22 @@ enum class AspectRatioPreset(val ratio: Float?) {
     NINE_SIXTEEN(9f / 16f)
 }
 
+enum class ExportBackgroundOption {
+    ORIGINAL,
+    WHITE,
+    BLACK,
+    TRANSPARENT
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CanvasCropOverlay(
     strokes: List<CanvasStroke>,
     textItems: List<CanvasTextItem>,
     backgroundMode: CanvasBackgroundMode,
     isDarkTheme: Boolean,
+    customBackgroundColor: Color? = null,
+    underlayImage: CanvasUnderlayImage? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,6 +113,7 @@ fun CanvasCropOverlay(
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
     var selectedPreset by remember { mutableStateOf(AspectRatioPreset.FREE) }
+    var selectedBgOption by remember { mutableStateOf(ExportBackgroundOption.ORIGINAL) }
 
     // Normalized crop box: [0f..1f]
     var cropLeft by remember { mutableFloatStateOf(0.05f) }
@@ -104,16 +121,33 @@ fun CanvasCropOverlay(
     var cropRight by remember { mutableFloatStateOf(0.95f) }
     var cropBottom by remember { mutableFloatStateOf(0.95f) }
 
-    // Render bitmap on launch
-    LaunchedEffect(Unit) {
+    // Render bitmap on launch and when background option changes
+    LaunchedEffect(selectedBgOption) {
         isRendering = true
+        val isTransparent = selectedBgOption == ExportBackgroundOption.TRANSPARENT
+        val effectiveBgColor = when (selectedBgOption) {
+            ExportBackgroundOption.ORIGINAL -> customBackgroundColor
+            ExportBackgroundOption.WHITE -> Color.White
+            ExportBackgroundOption.BLACK -> Color.Black
+            ExportBackgroundOption.TRANSPARENT -> null
+        }
+        val effectiveDark = when (selectedBgOption) {
+            ExportBackgroundOption.ORIGINAL -> isDarkTheme
+            ExportBackgroundOption.WHITE -> false
+            ExportBackgroundOption.BLACK -> true
+            ExportBackgroundOption.TRANSPARENT -> isDarkTheme
+        }
+
         val bmp = CanvasExportHelper.renderToBitmap(
             strokes = strokes,
             textItems = textItems,
-            backgroundMode = backgroundMode,
+            backgroundMode = if (isTransparent) CanvasBackgroundMode.TRANSPARENT else backgroundMode,
             width = 1600,
             height = 2400,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = effectiveDark,
+            customBackgroundColor = effectiveBgColor,
+            isTransparent = isTransparent,
+            underlayImage = underlayImage
         )
         fullBitmap = bmp
         isRendering = false
@@ -165,15 +199,15 @@ fun CanvasCropOverlay(
                 }
             }
 
-            // Aspect Ratio Selector Chips
+            // Aspect Ratio Connected Toggle Buttons
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
-                AspectRatioPreset.entries.forEach { preset ->
+                val presets = AspectRatioPreset.entries
+                presets.forEachIndexed { index, preset ->
                     val label = when (preset) {
                         AspectRatioPreset.FREE -> stringResource(R.string.canvas_crop_free)
                         AspectRatioPreset.SQUARE -> stringResource(R.string.canvas_crop_square)
@@ -181,10 +215,41 @@ fun CanvasCropOverlay(
                         AspectRatioPreset.SIXTEEN_NINE -> stringResource(R.string.canvas_crop_16_9)
                         AspectRatioPreset.NINE_SIXTEEN -> stringResource(R.string.canvas_crop_9_16)
                     }
+                    ToggleButton(
+                        checked = selectedPreset == preset,
+                        onCheckedChange = { applyPreset(preset) },
+                        modifier = Modifier.weight(1f),
+                        shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                    ) {
+                        Text(label, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+
+            // Background Option Chips (Original, White, Black, Transparent)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val bgOptions = listOf(
+                    ExportBackgroundOption.ORIGINAL to stringResource(R.string.canvas_bg_preset_default),
+                    ExportBackgroundOption.WHITE to stringResource(R.string.canvas_bg_preset_white),
+                    ExportBackgroundOption.BLACK to stringResource(R.string.canvas_bg_preset_black),
+                    ExportBackgroundOption.TRANSPARENT to stringResource(R.string.canvas_bg_transparent_export)
+                )
+
+                bgOptions.forEach { (option, label) ->
                     FilterChip(
-                        selected = selectedPreset == preset,
-                        onClick = { applyPreset(preset) },
-                        label = { Text(label) },
+                        selected = selectedBgOption == option,
+                        onClick = { selectedBgOption = option },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer

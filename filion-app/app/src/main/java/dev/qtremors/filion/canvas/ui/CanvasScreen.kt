@@ -45,20 +45,137 @@ import dev.qtremors.filion.canvas.state.CanvasPanelType
 import dev.qtremors.filion.canvas.state.CanvasState
 import dev.qtremors.filion.ui.FilionScreenScaffold
 
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import dev.qtremors.filion.canvas.drawing.CanvasProjectHelper
+import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+import dev.qtremors.filion.canvas.persistence.CanvasPersistence
+import dev.qtremors.filion.ui.showFilionToast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CanvasScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
-    val initialColor = if (isDark) Color(0xFFE2E2E6) else Color(0xFF1A1C1E)
+    val initialColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF1E293B)
     val state = remember { CanvasState(initialColor = initialColor) }
 
     var pendingTextPosition by remember { mutableStateOf<Offset?>(null) }
 
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val patternColor = if (isDark) {
+    // Auto-restore persisted state on launch
+    LaunchedEffect(Unit) {
+        val snapshot = CanvasPersistence.load(context)
+        if (snapshot != null) {
+            state.loadSnapshot(snapshot)
+        }
+    }
+
+    // Connect auto-save listener
+    DisposableEffect(state) {
+        state.onChangeListener = {
+            CanvasPersistence.saveDebounced(
+                context = context,
+                scope = scope,
+                strokes = state.strokes,
+                textItems = state.textItems,
+                backgroundMode = state.backgroundMode,
+                customBackgroundColor = state.customBackgroundColor,
+                isToneInverted = state.isToneInverted,
+                underlayImage = state.underlayImage
+            )
+        }
+        onDispose {
+            state.onChangeListener = null
+        }
+    }
+
+    // Photo picker launcher for image underlay
+    val underlayPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeStream(stream, null, options)
+                            context.contentResolver.openInputStream(uri)?.use { secondStream ->
+                                val sampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / 2048)
+                                val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                                BitmapFactory.decodeStream(secondStream, null, decodeOptions)
+                            }
+                        }
+                    }.getOrNull()
+                }
+                if (bitmap != null) {
+                    state.setUnderlay(CanvasUnderlayImage(bitmap = bitmap, uriString = uri.toString()))
+                }
+            }
+        }
+    }
+
+    // Project file export launcher (.filioncanvas)
+    val projectExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = CanvasProjectHelper.exportProject(
+                    context = context,
+                    outputUri = uri,
+                    strokes = state.strokes,
+                    textItems = state.textItems,
+                    backgroundMode = state.backgroundMode,
+                    customBackgroundColor = state.customBackgroundColor,
+                    isToneInverted = state.isToneInverted,
+                    underlayImage = state.underlayImage
+                )
+                if (result.isSuccess) {
+                    context.showFilionToast(context.getString(R.string.canvas_project_exported))
+                } else {
+                    context.showFilionToast(result.exceptionOrNull()?.message ?: "Export failed")
+                }
+            }
+        }
+    }
+
+    // Project file import launcher
+    val projectImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = CanvasProjectHelper.importProject(context, uri)
+                if (result.isSuccess) {
+                    val snapshot = result.getOrNull()
+                    if (snapshot != null) {
+                        state.loadSnapshot(snapshot)
+                        context.showFilionToast(context.getString(R.string.canvas_project_imported))
+                    }
+                } else {
+                    context.showFilionToast(result.exceptionOrNull()?.message ?: "Import failed")
+                }
+            }
+        }
+    }
+
+    val effectivelyDark = if (state.isToneInverted) !isDark else isDark
+    val surfaceColor = if (effectivelyDark) Color(0xFF121214) else Color(0xFFFAFAFA)
+    val patternColor = if (effectivelyDark) {
         Color.White.copy(alpha = 0.22f)
     } else {
         Color.Black.copy(alpha = 0.18f)
@@ -67,6 +184,7 @@ fun CanvasScreen(
     BackHandler {
         when {
             state.showCropExport -> state.showCropExport = false
+            state.isTopMenuOpen -> state.isTopMenuOpen = false
             state.activePanel != CanvasPanelType.NONE -> state.closePanels()
             state.selectedTextId != null -> state.selectedTextId = null
             else -> onNavigateBack()
@@ -91,6 +209,16 @@ fun CanvasScreen(
                 }
             )
 
+            // Progressive soft edge gradient overlays behind floating chrome
+            ProgressiveEdgeOverlay(
+                direction = EdgeDirection.TOP,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ProgressiveEdgeOverlay(
+                direction = EdgeDirection.BOTTOM,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+
             // Top Floating Toolbar overlay
             CanvasTopToolbar(
                 onNavigateBack = onNavigateBack,
@@ -98,24 +226,32 @@ fun CanvasScreen(
                 onUndo = { state.undo() },
                 canRedo = state.canRedo,
                 onRedo = { state.redo() },
-                backgroundMode = state.backgroundMode,
-                onCycleBackground = {
-                    state.backgroundMode = when (state.backgroundMode) {
-                        CanvasBackgroundMode.PLAIN -> CanvasBackgroundMode.DOTS
-                        CanvasBackgroundMode.DOTS -> CanvasBackgroundMode.GRID
-                        CanvasBackgroundMode.GRID -> CanvasBackgroundMode.TRANSPARENT
-                        CanvasBackgroundMode.TRANSPARENT -> CanvasBackgroundMode.PLAIN
-                    }
+                onToggleBackgroundPanel = {
+                    state.togglePanel(CanvasPanelType.BACKGROUND)
                 },
-                canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty(),
+                canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty() || state.underlayImage != null,
                 onClear = {
-                    if (state.strokes.isNotEmpty() || state.textItems.isNotEmpty()) {
-                        state.showClearDialog = true
-                    }
+                    state.showClearDialog = true
                 },
                 onExport = {
                     state.closePanels()
                     state.showCropExport = true
+                },
+                onExportProject = {
+                    state.closePanels()
+                    val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                    projectExportLauncher.launch("canvas_$timestamp.filioncanvas")
+                },
+                onImportProject = {
+                    state.closePanels()
+                    projectImportLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                },
+                onInvertTones = {
+                    state.invertTones()
+                },
+                isMenuOpen = state.isTopMenuOpen,
+                onToggleMenu = {
+                    state.isTopMenuOpen = !state.isTopMenuOpen
                 },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
@@ -177,7 +313,17 @@ fun CanvasScreen(
                     onShapeTypeChange = { state.shapeType = it },
                     isFilled = state.shapeFilled,
                     onFilledChange = { state.shapeFilled = it },
+                    shapeStrokeWidth = state.shapeStrokeWidth,
+                    onShapeStrokeWidthChange = { state.shapeStrokeWidth = it },
+                    activeColor = state.activeColor,
                     visible = state.activePanel == CanvasPanelType.SHAPE
+                )
+
+                CanvasArrowPanel(
+                    arrowWidth = state.arrowWidth,
+                    onArrowWidthChange = { state.arrowWidth = it },
+                    activeColor = state.activeColor,
+                    visible = state.activePanel == CanvasPanelType.ARROW
                 )
 
                 val selectedText = state.textItems.find { it.id == state.selectedTextId }
@@ -186,6 +332,9 @@ fun CanvasScreen(
                         selectedItem = selectedText,
                         onFontSizeChange = { newSize ->
                             state.updateText(selectedText.copy(fontSizeSp = newSize))
+                        },
+                        onFontStyleChange = { newStyle ->
+                            state.updateText(selectedText.copy(fontStyle = newStyle))
                         },
                         onDelete = {
                             state.removeText(selectedText.id)
@@ -196,6 +345,23 @@ fun CanvasScreen(
                         visible = state.activeTool == CanvasTool.TEXT
                     )
                 }
+
+                CanvasBackgroundPanel(
+                    currentMode = state.backgroundMode,
+                    onModeChange = { state.setBgMode(it) },
+                    currentColor = state.customBackgroundColor,
+                    onColorChange = { state.setCustomBackground(it) },
+                    underlayImage = state.underlayImage,
+                    onPickUnderlayImage = {
+                        underlayPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onRemoveUnderlayImage = {
+                        state.removeUnderlay()
+                    },
+                    visible = state.activePanel == CanvasPanelType.BACKGROUND
+                )
 
                 // Primary Bottom Floating Toolbar (collapsible / expandable)
                 CanvasFloatingToolbar(
@@ -227,6 +393,9 @@ fun CanvasScreen(
                             onClick = {
                                 state.clearCanvas()
                                 state.showClearDialog = false
+                                scope.launch {
+                                    CanvasPersistence.clear(context)
+                                }
                             }
                         ) {
                             Text(
@@ -281,7 +450,9 @@ fun CanvasScreen(
                     strokes = state.strokes,
                     textItems = state.textItems,
                     backgroundMode = state.backgroundMode,
-                    isDarkTheme = isDark,
+                    isDarkTheme = effectivelyDark,
+                    customBackgroundColor = state.customBackgroundColor,
+                    underlayImage = state.underlayImage,
                     onDismiss = { state.showCropExport = false }
                 )
             }

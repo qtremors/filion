@@ -12,22 +12,20 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingFlat
-import androidx.compose.material.icons.filled.AutoFixNormal
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -178,9 +176,9 @@ fun CanvasFloatingToolbar(
                     }
                 )
 
-                // Pen
+                // Pen (Draw)
                 ToolButton(
-                    icon = Icons.Default.Create,
+                    icon = Icons.Default.Draw,
                     description = stringResource(R.string.canvas_tool_pen),
                     isSelected = currentTool == CanvasTool.PEN,
                     onClick = {
@@ -208,9 +206,9 @@ fun CanvasFloatingToolbar(
                     }
                 )
 
-                // Eraser
+                // Eraser (Cleaning Services)
                 ToolButton(
-                    icon = Icons.Default.AutoFixNormal,
+                    icon = Icons.Default.CleaningServices,
                     description = stringResource(R.string.canvas_tool_eraser),
                     isSelected = currentTool == CanvasTool.ERASER,
                     onClick = {
@@ -221,20 +219,20 @@ fun CanvasFloatingToolbar(
 
                 // Arrow
                 ToolButton(
-                    icon = Icons.AutoMirrored.Filled.TrendingFlat,
+                    icon = Icons.Default.NorthEast,
                     description = stringResource(R.string.canvas_tool_arrow),
                     isSelected = currentTool == CanvasTool.ARROW,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (currentTool == CanvasTool.ARROW) {
-                            onOpenPanel(CanvasPanelType.WIDTH)
+                            onOpenPanel(CanvasPanelType.ARROW)
                         } else {
                             onSelectTool(CanvasTool.ARROW)
                         }
                     }
                 )
 
-                // Shape
+                // Shape (Category)
                 ToolButton(
                     icon = Icons.Default.Category,
                     description = stringResource(R.string.canvas_tool_shape),
@@ -337,10 +335,10 @@ private fun ToolButton(
 
 private fun getToolIcon(tool: CanvasTool): ImageVector = when (tool) {
     CanvasTool.HAND -> Icons.Default.PanTool
-    CanvasTool.PEN -> Icons.Default.Create
+    CanvasTool.PEN -> Icons.Default.Draw
     CanvasTool.HIGHLIGHTER -> Icons.Default.Highlight
-    CanvasTool.ERASER -> Icons.Default.AutoFixNormal
-    CanvasTool.ARROW -> Icons.AutoMirrored.Filled.TrendingFlat
+    CanvasTool.ERASER -> Icons.Default.CleaningServices
+    CanvasTool.ARROW -> Icons.Default.NorthEast
     CanvasTool.SHAPE -> Icons.Default.Category
     CanvasTool.TEXT -> Icons.Default.TextFields
 }

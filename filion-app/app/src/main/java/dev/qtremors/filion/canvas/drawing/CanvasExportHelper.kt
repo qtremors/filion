@@ -27,6 +27,10 @@ import java.util.Locale
 /**
  * Handles bitmap rendering, MediaStore storage, and FileProvider sharing for canvas exports.
  */
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
+import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+
 object CanvasExportHelper {
 
     suspend fun renderToBitmap(
@@ -36,7 +40,10 @@ object CanvasExportHelper {
         width: Int,
         height: Int,
         isDarkTheme: Boolean,
-        cropRect: Rect? = null
+        cropRect: Rect? = null,
+        customBackgroundColor: Color? = null,
+        isTransparent: Boolean = false,
+        underlayImage: CanvasUnderlayImage? = null
     ): Bitmap = withContext(Dispatchers.Default) {
         val safeWidth = width.coerceAtLeast(100)
         val safeHeight = height.coerceAtLeast(100)
@@ -49,8 +56,21 @@ object CanvasExportHelper {
             backgroundMode = backgroundMode,
             width = safeWidth,
             height = safeHeight,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = isDarkTheme,
+            customBackgroundColor = customBackgroundColor?.toArgb(),
+            isTransparent = isTransparent
         )
+
+        // Draw underlay image if present
+        underlayImage?.let { underlay ->
+            val bmp = underlay.bitmap
+            val srcRect = android.graphics.Rect(0, 0, bmp.width, bmp.height)
+            val dstRect = android.graphics.Rect(0, 0, safeWidth, safeHeight)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                alpha = (underlay.alpha * 255).toInt().coerceIn(0, 255)
+            }
+            canvas.drawBitmap(bmp, srcRect, dstRect, paint)
+        }
 
         CanvasStrokeRenderer.renderStrokesToAndroidCanvas(
             canvas = canvas,
