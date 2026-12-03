@@ -2,7 +2,7 @@
 
 > Architecture, implementation notes, conventions, and verification guidance for Filion development.
 
-**Version:** 0.1.4 | **Last Updated:** 2026-12-03
+**Version:** 0.1.5 | **Last Updated:** 2026-12-03
 **Scope:** Internal development, 3D rendering architecture, UI paradigms, testing, and release maintenance.
 
 ---
@@ -165,8 +165,8 @@ Filion does not rely on direct filesystem file paths (`/storage/emulated/0/...`)
 | **Compile SDK** | 37 |
 | **Target SDK** | 37 |
 | **Min SDK** | 30 |
-| **Version Code** | 14 |
-| **Version Name** | `0.1.4` |
+| **Version Code** | 15 |
+| **Version Name** | `0.1.5` |
 | **Java Target** | JVM 11 |
 | **Gradle Version** | 9.5.0 |
 | **Gradle JVM** | JDK 21 |
@@ -230,30 +230,31 @@ Run commands from `filion-app/` with JDK 21 and Android SDK 37 installed. Use `g
 
 When running `./gradlew :app:assembleRelease`, the build produces optimized split APKs:
 
-- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.4-arm64-v8a.apk`
-- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.4-armeabi-v7a.apk`
-- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.4-x86_64.apk`
-- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.4-x86.apk`
-- **Universal:** `app/build/outputs/apk/release/Filion-0.1.4.apk`
+- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.5-arm64-v8a.apk`
+- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.5-armeabi-v7a.apk`
+- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.5-x86_64.apk`
+- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.5-x86.apk`
+- **Universal:** `app/build/outputs/apk/release/Filion-0.1.5.apk`
 
 ---
 
 ## Website
 
-The project site in `docs/` is served by GitHub Pages. It is plain HTML, CSS and JavaScript with no build step.
+The project site in `docs/` is served by GitHub Pages: plain HTML, CSS and JavaScript, pure black only, with no build step.
 
 | Part | Notes |
 |------|-------|
-| **Colors** | Material Color Utilities `SchemeTonalSpot` (dark) from the logo seed `#285cdd`, on the app's pure black surfaces from `OledColorScheme`. Regenerate with the same seed instead of picking colors by hand. |
-| **Font** | Roboto Flex variable font, self-hosted in `docs/assets/fonts/` with its OFL license. |
-| **Icons** | Inline SVG sprite at the top of `index.html`. |
-| **Live data** | `scripts.js` reads stars, forks, download counts, the latest version and its APK assets from the GitHub API, the only outside host. Each stat stays hidden until it loads. |
-| **Motion** | Spring curves sampled into CSS `linear()`. Scroll reveals show everything after a timeout, and `prefers-reduced-motion` turns all motion off. |
+| **Shared kit** | `boot.js`, `kit.js`, `kit.css`, `assets/Tremors.svg` and the Roboto Flex font are copied unchanged from the shared project site kit. Never edit them here; change the kit and copy them again. |
+| **Site files** | `index.html` and `site.css` hold Filion's own hero, Viewer, Canvas, Privacy and FAQ sections. |
+| **Colors** | Pure black surfaces from `kit.css`; accent roles in `site.css` from Material Color Utilities `SchemeTonalSpot` (dark), seed `#285cdd`. Regenerate with the same seed instead of picking colors by hand. |
+| **Icons** | Inline SVG sprite: the kit's icons plus Lucide icons for Filion's sections. |
+| **Live data** | `kit.js` fills stars, forks, downloads, the latest version and the per-ABI APK list from the GitHub API, the only outside host. |
+| **Security** | A Content Security Policy blocks inline scripts and style attributes. |
 
-Preview locally from the repository root:
+Check the site after every change:
 
 ```bash
-python -m http.server 8000 --directory docs
+node <kit>/tools/check-site.mjs docs
 ```
 
 ---

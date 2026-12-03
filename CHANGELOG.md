@@ -1,10 +1,17 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.4
+> **Version:** 0.1.5
 > **Last Updated:** 2026-12-03
 
 ---
+
+## [0.1.5] - 2026-12-03
+
+- Moved the website onto the shared project site kit: pure black surfaces, stats, download links and footer.
+- Listed APKs with 64-bit ARM first as Recommended, then Universal.
+- Added a Content Security Policy to the website.
+- Replaced the website icons with Lucide and the developer photo with an illustration.
 
 ## [0.1.4] - 2026-12-03
 
