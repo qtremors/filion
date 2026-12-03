@@ -1,180 +1,204 @@
-// Filion - Website Interactive & GitHub Stats Scripts
+// Filion website: scroll reveals and live GitHub data (stats, version, APK links).
+"use strict";
 
-document.addEventListener('DOMContentLoaded', () => {
-  initNavbarScroll();
-  initMobileMenu();
-  fetchGitHubStats();
+const REPO = "qtremors/filion";
+const API = `https://api.github.com/repos/${REPO}`;
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const dateFormat = new Intl.DateTimeFormat("en", { year: "numeric", month: "short", day: "numeric" });
+
+// APK variants by file name suffix, in the order they are offered.
+const VARIANTS = [
+  { abi: "arm64-v8a", title: "64-bit ARM", note: "Most phones", recommended: true },
+  { abi: "", title: "Universal", note: "Any device" },
+  { abi: "armeabi-v7a", title: "32-bit ARM", note: "Older phones" },
+  { abi: "x86_64", title: "x86_64", note: "Emulators and Chromebooks" },
+  { abi: "x86", title: "x86", note: "Older emulators" },
+];
+
+document.addEventListener("DOMContentLoaded", () => {
+  initReveal();
+  loadGitHub();
 });
 
-// Dynamic Navbar surface styling on scroll
-function initNavbarScroll() {
-  const header = document.querySelector('.site-header');
-  if (!header) return;
+function initReveal() {
+  const items = document.querySelectorAll(".reveal");
+  const showAll = () => items.forEach((el) => el.classList.add("is-in"));
 
-  window.addEventListener('scroll', () => {
-    if (window.scrollY > 20) {
-      header.classList.add('scrolled');
-    } else {
-      header.classList.remove('scrolled');
-    }
-  }, { passive: true });
-}
-
-// Fullscreen Mobile Navigation Menu with scroll-lock
-function initMobileMenu() {
-  const toggleBtn = document.getElementById('mobileToggle');
-  const overlay = document.getElementById('mobileNavOverlay');
-  const iconMenu = document.getElementById('mobileIconMenu');
-  const iconClose = document.getElementById('mobileIconClose');
-  if (!toggleBtn || !overlay) return;
-
-  let isOpen = false;
-
-  function openMenu() {
-    isOpen = true;
-    overlay.classList.add('open');
-    toggleBtn.setAttribute('aria-expanded', 'true');
-    document.body.style.overflow = 'hidden';
-    if (iconMenu && iconClose) {
-      iconMenu.style.display = 'none';
-      iconClose.style.display = 'block';
-    }
-  }
-
-  function closeMenu() {
-    isOpen = false;
-    overlay.classList.remove('open');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.style.overflow = '';
-    if (iconMenu && iconClose) {
-      iconMenu.style.display = 'block';
-      iconClose.style.display = 'none';
-    }
-  }
-
-  toggleBtn.addEventListener('click', () => {
-    if (isOpen) {
-      closeMenu();
-    } else {
-      openMenu();
-    }
-  });
-
-  // Close when clicking any navigation link
-  overlay.querySelectorAll('a').forEach(link => {
-    link.addEventListener('click', () => {
-      closeMenu();
-    });
-  });
-
-  // Close on Escape key
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen) {
-      closeMenu();
-    }
-  });
-}
-
-const numberFormatter = new Intl.NumberFormat();
-const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-function animateCounter(element, target) {
-  if (!element || !Number.isFinite(target)) return;
-
-  const endValue = Math.max(0, Math.trunc(target));
-  if (reduceMotionQuery.matches || endValue === 0) {
-    element.innerText = numberFormatter.format(endValue);
+  if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    showAll();
     return;
   }
 
-  const duration = 800;
-  const startTime = performance.now();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-in");
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { rootMargin: "0px 0px -8% 0px" }
+  );
+  items.forEach((el) => observer.observe(el));
 
-  function updateCounter(currentTime) {
-    const progress = Math.min((currentTime - startTime) / duration, 1);
-    const easedProgress = 1 - Math.pow(1 - progress, 3);
-    element.innerText = numberFormatter.format(Math.round(endValue * easedProgress));
+  // Never leave content hidden if the observer is late (background tabs, slow devices).
+  setTimeout(() => {
+    observer.disconnect();
+    showAll();
+  }, 2500);
+}
 
-    if (progress < 1) {
-      requestAnimationFrame(updateCounter);
+async function getJson(url) {
+  const response = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+  if (!response.ok) throw new Error(`${response.status} ${url}`);
+  return { data: await response.json(), next: nextLink(response.headers.get("link")) };
+}
+
+function nextLink(header) {
+  const part = header?.split(",").find((link) => link.includes('rel="next"'));
+  return part?.match(/<([^>]+)>/)?.[1] || "";
+}
+
+async function getReleases() {
+  const releases = [];
+  let url = `${API}/releases?per_page=100`;
+  for (let page = 0; url && page < 5; page++) {
+    const { data, next } = await getJson(url);
+    if (!Array.isArray(data)) break;
+    releases.push(...data);
+    url = next;
+  }
+  return releases;
+}
+
+const downloadsOf = (release) =>
+  (release.assets || []).reduce((sum, asset) => sum + (asset.download_count || 0), 0);
+
+async function loadGitHub() {
+  const [repo, releases] = await Promise.allSettled([getJson(API), getReleases()]);
+
+  if (repo.status === "fulfilled") {
+    setStat("stars", repo.value.data.stargazers_count);
+    setStat("forks", repo.value.data.forks_count);
+  }
+
+  if (releases.status === "fulfilled") {
+    const published = releases.value.filter((r) => !r.draft);
+    const latest = published.find((r) => !r.prerelease);
+    if (latest) {
+      setStat("total", published.reduce((sum, r) => sum + downloadsOf(r), 0));
+      setStat("latest", downloadsOf(latest));
+      const label = document.querySelector("[data-latest-label]");
+      if (label) label.textContent = `${latest.tag_name} Downloads`;
+      showRelease(latest);
     }
   }
 
-  requestAnimationFrame(updateCounter);
+  finishStats();
 }
 
-function sumReleaseDownloads(releases) {
-  if (!Array.isArray(releases)) return 0;
-  return releases.reduce((releaseTotal, release) => {
-    const assetTotal = Array.isArray(release.assets)
-      ? release.assets.reduce((total, asset) => total + (asset.download_count || 0), 0)
-      : 0;
-    return releaseTotal + assetTotal;
-  }, 0);
+function setStat(name, value) {
+  if (!Number.isFinite(value)) return;
+  const tile = document.querySelector(`[data-stat="${name}"]`);
+  if (!tile) return;
+  tile.querySelector(".stat__value").textContent = compact.format(value);
+  tile.hidden = false;
 }
 
-async function fetchTotalReleaseDownloads() {
-  let nextUrl = 'https://api.github.com/repos/qtremors/filion/releases?per_page=100';
-  let totalDownloads = 0;
-
-  while (nextUrl) {
-    const response = await fetch(nextUrl);
-    if (!response.ok) throw new Error(`GitHub releases request failed: ${response.status}`);
-
-    const releases = await response.json();
-    totalDownloads += sumReleaseDownloads(releases);
-
-    const nextLink = response.headers.get('link')
-      ?.split(',')
-      .find(link => link.includes('rel="next"'));
-    nextUrl = nextLink?.match(/<([^>]+)>/)?.[1] || '';
-  }
-
-  return totalDownloads;
+// Drop tiles that never got a value, so the connected group keeps its corners.
+function finishStats() {
+  const stats = document.getElementById("stats");
+  if (!stats) return;
+  stats.querySelectorAll(".stat[hidden]").forEach((tile) => tile.remove());
+  const count = stats.children.length;
+  stats.dataset.count = String(count);
+  stats.hidden = count === 0;
 }
 
-// Fetch live GitHub repository statistics and release download counters
-async function fetchGitHubStats() {
-  const [repoResult, releaseResult, totalDownloadsResult] = await Promise.allSettled([
-    fetch('https://api.github.com/repos/qtremors/filion'),
-    fetch('https://api.github.com/repos/qtremors/filion/releases/latest'),
-    fetchTotalReleaseDownloads()
-  ]);
+function showRelease(release) {
+  document.querySelectorAll("[data-version]").forEach((el) => {
+    el.textContent = release.tag_name;
+    el.hidden = false;
+  });
 
-  try {
-    const repoRes = repoResult.status === 'fulfilled' ? repoResult.value : null;
-    if (repoRes?.ok) {
-      const data = await repoRes.json();
-      if (data.stargazers_count !== undefined) {
-        animateCounter(document.getElementById('gh-stars'), data.stargazers_count);
-      }
-      if (data.forks_count !== undefined) {
-        animateCounter(document.getElementById('gh-forks'), data.forks_count);
-      }
+  const info = document.querySelector("[data-release]");
+  if (info) {
+    info.textContent = `Latest: ${release.tag_name}`;
+    if (release.published_at) {
+      const date = document.createElement("span");
+      date.textContent = ` · ${dateFormat.format(new Date(release.published_at))}`;
+      info.append(date);
     }
-  } catch (error) {
-    console.warn('Error fetching repository stats:', error);
+    info.hidden = false;
   }
 
-  try {
-    const releaseRes = releaseResult.status === 'fulfilled' ? releaseResult.value : null;
-    if (releaseRes?.ok) {
-      const release = await releaseRes.json();
-      if (release.tag_name) {
-        document.querySelectorAll('.download-btn-text').forEach(el => {
-          el.innerText = `Download APK (${release.tag_name})`;
-        });
-      }
+  const apks = (release.assets || []).filter((asset) => asset.name.toLowerCase().endsWith(".apk"));
+  if (apks.length) renderApks(apks);
+}
 
-      const latestDownloads = sumReleaseDownloads([release]);
-      animateCounter(document.getElementById('gh-latest-downloads'), latestDownloads);
-    }
-  } catch (error) {
-    console.warn('Error fetching latest release stats:', error);
-  }
+function variantOf(name) {
+  const match = name.match(/-(arm64-v8a|armeabi-v7a|x86_64|x86)\.apk$/i);
+  const abi = match ? match[1].toLowerCase() : "";
+  return VARIANTS.find((v) => v.abi === abi);
+}
 
-  if (totalDownloadsResult.status === 'fulfilled') {
-    const totalDownloads = totalDownloadsResult.value;
-    animateCounter(document.getElementById('gh-total-downloads'), totalDownloads);
+function renderApks(apks) {
+  const list = document.getElementById("apks");
+  if (!list) return;
+
+  const rows = apks
+    .map((asset) => ({ asset, variant: variantOf(asset.name) }))
+    .filter((row) => row.variant)
+    .sort((a, b) => VARIANTS.indexOf(a.variant) - VARIANTS.indexOf(b.variant));
+  if (!rows.length) return;
+
+  list.replaceChildren(...rows.map(({ asset, variant }) => apkRow(asset, variant)));
+}
+
+function apkRow(asset, variant) {
+  const item = document.createElement("li");
+  const link = document.createElement("a");
+  link.className = `row row--link${variant.recommended ? " row--primary" : ""}`;
+  link.href = asset.browser_download_url;
+  link.setAttribute("download", "");
+
+  const icon = document.createElement("span");
+  icon.className = "row__icon";
+  icon.append(useIcon(variant.abi ? "i-phone" : "i-cube"));
+
+  const text = document.createElement("span");
+  text.className = "row__text";
+  const title = document.createElement("strong");
+  title.textContent = variant.title;
+  if (variant.recommended) {
+    const pill = document.createElement("span");
+    pill.className = "row__pill";
+    pill.textContent = "Recommended";
+    title.append(pill);
   }
+  const note = document.createElement("span");
+  const size = asset.size ? ` · ${(asset.size / 1048576).toFixed(1)} MB` : "";
+  note.textContent = variant.note + size;
+  text.append(title, note);
+
+  const end = useIcon("i-download");
+  end.classList.add("row__end");
+
+  link.append(icon, text, end);
+  link.setAttribute("aria-label", `Download ${variant.title} APK, ${asset.name}`);
+  item.append(link);
+  return item;
+}
+
+function useIcon(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", `#${id}`);
+  svg.append(use);
+  return svg;
 }

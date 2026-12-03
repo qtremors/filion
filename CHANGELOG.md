@@ -1,10 +1,18 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.3
-> **Last Updated:** 2026-09-20
+> **Version:** 0.1.4
+> **Last Updated:** 2026-12-03
 
 ---
+
+## [0.1.4] - 2026-12-03
+
+- Rebuilt the website in the app's colors on pure black, with expressive shapes and spring motion.
+- Added per-CPU APK download links with file sizes from the latest release.
+- Added Canvas, privacy, developer, and credits sections to the website.
+- Self-hosted the website font and icons; only GitHub's API is contacted.
+- Corrected the documented minimum Android version to Android 11.
 
 ## [0.1.3] - 2026-09-20
 

@@ -19,7 +19,7 @@
   <a href="https://github.com/qtremors/filion/releases"><img src="https://img.shields.io/github/downloads/qtremors/filion/latest/total?label=Latest%20Downloads&color=2da44e" alt="Latest Downloads"></a>
 </p>
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-10%2B-34A853?logo=android" alt="Android 10+">
+  <img src="https://img.shields.io/badge/Android-11%2B-34A853?logo=android" alt="Android 11+">
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="License">
 </p>
 
@@ -32,7 +32,7 @@ Filion is an offline Android 3D model viewer built for inspecting GLB models wit
 
 ## Download
 
-Download the latest APK from [GitHub Releases](https://github.com/qtremors/filion/releases) and install it on a device running Android 10 or newer.
+Download the latest APK from [GitHub Releases](https://github.com/qtremors/filion/releases) and install it on a device running Android 11 or newer.
 
 Filion uses Android's Storage Access Framework to access chosen folders and scan for GLB models safely.
 
@@ -47,6 +47,7 @@ Filion uses Android's Storage Access Framework to access chosen folders and scan
 - **System intent integration:** Open `.glb` files directly from file managers, downloads, or external applications via `ACTION_VIEW` intents.
 - **Model information:** Inspect model file names, byte sizes, MIME types, and document URI references.
 - **Sharing and export:** Share models or open them in other compatible applications without exposing private paths.
+- **Canvas:** Sketch and annotate with pens, shapes, arrows, and text, then crop and export images or save `.filioncanvas` projects.
 - **Material 3 Expressive UI:** System, Light, Dark, and OLED Pure Black themes with dynamic Material You color matching and fluid spring motion.
 
 ## Community and support
