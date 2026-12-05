@@ -223,4 +223,10 @@
     <string name="canvas_stylus_only_description">Ignore finger strokes while keeping pan and zoom</string>
     <string name="canvas_project_export_failed">Export failed</string>
     <string name="canvas_project_import_failed">Import failed</string>
+    <string name="search_matching_count">%1$d matching</string>
+    <string name="model_type_badge">3D Model</string>
+    <string name="model_viewer_speed_slow">Slow</string>
+    <string name="model_viewer_speed_smooth">Smooth</string>
+    <string name="model_viewer_speed_fast">Fast</string>
+    <string name="model_viewer_open_canvas">Open Canvas</string>
 </resources>

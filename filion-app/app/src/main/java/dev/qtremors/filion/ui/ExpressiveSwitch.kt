@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,15 +19,25 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.qtremors.filion.theme.FilionMotion
 
 @Composable
 fun ExpressiveSwitch(
@@ -38,6 +47,26 @@ fun ExpressiveSwitch(
     enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptics = rememberFilionHaptics()
+    var hasComposedOnce by remember { mutableStateOf(false) }
+
+    LaunchedEffect(checked) {
+        if (hasComposedOnce) {
+            haptics.toggle(checked)
+        } else {
+            hasComposedOnce = true
+        }
+    }
+
+    val colorSpec = FilionMotion.rememberTween<Color>(durationMillis = 180)
+    val thumbDpSpec = FilionMotion.rememberSpring<Dp>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+    val fractionSpec = FilionMotion.rememberSpring<Float>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
 
     val trackColor by animateColorAsState(
         targetValue = if (checked) {
@@ -45,6 +74,7 @@ fun ExpressiveSwitch(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest
         },
+        animationSpec = colorSpec,
         label = "switchTrackColor"
     )
 
@@ -54,24 +84,19 @@ fun ExpressiveSwitch(
         } else {
             MaterialTheme.colorScheme.outline
         },
+        animationSpec = colorSpec,
         label = "switchBorderColor"
     )
 
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 24.dp else 4.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = thumbDpSpec,
         label = "switchThumbOffset"
     )
 
     val checkedFraction by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = fractionSpec,
         label = "switchCheckedFraction"
     )
 
@@ -81,6 +106,7 @@ fun ExpressiveSwitch(
         } else {
             MaterialTheme.colorScheme.outline
         },
+        animationSpec = colorSpec,
         label = "switchThumbColor"
     )
 
@@ -88,7 +114,8 @@ fun ExpressiveSwitch(
         Modifier.clickable(
             interactionSource = interactionSource,
             indication = null,
-            enabled = enabled
+            enabled = enabled,
+            role = Role.Switch
         ) {
             onCheckedChange(!checked)
         }
@@ -96,6 +123,7 @@ fun ExpressiveSwitch(
 
     Box(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.38f)
             .size(52.dp, 32.dp)
             .clip(RoundedCornerShape(50))
             .background(trackColor)
@@ -104,6 +132,9 @@ fun ExpressiveSwitch(
                 color = borderColor,
                 shape = RoundedCornerShape(50)
             )
+            .semantics {
+                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+            }
             .then(clickableModifier),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -130,9 +161,9 @@ fun ExpressiveSwitch(
                     modifier = Modifier
                         .size(12.dp)
                         .graphicsLayer {
-                            alpha = checkedFraction
-                            scaleX = checkedFraction
-                            scaleY = checkedFraction
+                            alpha = checkedFraction.coerceIn(0f, 1f)
+                            scaleX = checkedFraction.coerceAtLeast(0f)
+                            scaleY = checkedFraction.coerceAtLeast(0f)
                         }
                 )
                 Icon(
@@ -142,9 +173,9 @@ fun ExpressiveSwitch(
                     modifier = Modifier
                         .size(12.dp)
                         .graphicsLayer {
-                            alpha = 1f - checkedFraction
-                            scaleX = 1f - checkedFraction
-                            scaleY = 1f - checkedFraction
+                            alpha = (1f - checkedFraction).coerceIn(0f, 1f)
+                            scaleX = (1f - checkedFraction).coerceAtLeast(0f)
+                            scaleY = (1f - checkedFraction).coerceAtLeast(0f)
                         }
                 )
             }

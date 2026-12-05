@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.6
+> **Version:** 0.1.7
 > **Last Updated:** 2026-12-05
 
 ---
+
+## [0.1.7] - 2026-12-05
+
+- Upgraded the app theme to `MaterialExpressiveTheme` with `MotionScheme.expressive()` (falling back to standard under Reduce Motion), cached dynamic color schemes, and refined OLED surface contrast.
+- Added shared press and spatial spring tokens, directional screen transitions, and API 34+ light-touch haptics across buttons, switches, chips, and the fast scrollbar.
+- Upgraded Home, Settings, About, and Licenses to `LargeFlexibleTopAppBar`, pill search and folder chips, morphing buttons, and `MaterialShapes.Cookie9Sided` empty states.
+- Improved Home, Licenses, and list performance with `@Immutable` models, precomputed folder counts, real pull-to-refresh progress, async license loading, and fewer row measure passes.
+- Improved 3D Viewer efficiency and controls with direct `ByteBuffer` GLB streaming, lifecycle-paused turntable rotation, `LoadingIndicator` status cards, expressive `DropdownMenuPopup` menus, connected toggle groups, and a Canvas shortcut.
+- Accelerated Canvas rendering with cached stroke paths, adaptive background pattern level-of-detail, and batched dot drawing.
 
 ## [0.1.6] - 2026-12-05
 

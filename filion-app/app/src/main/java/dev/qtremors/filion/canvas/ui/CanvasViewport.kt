@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.qtremors.filion.canvas.drawing.CanvasBackgroundRenderer
+import dev.qtremors.filion.canvas.drawing.CanvasStrokePathCache
 import dev.qtremors.filion.canvas.drawing.CanvasStrokeRenderer
 import dev.qtremors.filion.canvas.input.CanvasStylusHelper
 import dev.qtremors.filion.canvas.model.CanvasFontStyle
@@ -68,6 +69,15 @@ fun CanvasViewport(
     var lastStylusTilt by remember { mutableFloatStateOf(0f) }
     var lastStylusOrientation by remember { mutableFloatStateOf(0f) }
     var isStylusEraserTipActive by remember { mutableStateOf(false) }
+    val strokePathCache = remember(state) { CanvasStrokePathCache() }
+
+    androidx.compose.runtime.LaunchedEffect(state.strokes) {
+        if (state.strokes.isEmpty()) {
+            strokePathCache.clear()
+        } else {
+            strokePathCache.retainOnly(state.strokes.mapTo(HashSet(state.strokes.size)) { it.id })
+        }
+    }
 
     val effectiveBgColor = state.customBackgroundColor ?: surfaceColor
 
@@ -298,7 +308,7 @@ fun CanvasViewport(
 
                 for (stroke in state.strokes) {
                     with(CanvasStrokeRenderer) {
-                        drawCommittedStroke(stroke)
+                        drawCommittedStroke(stroke, cache = strokePathCache)
                     }
                 }
 

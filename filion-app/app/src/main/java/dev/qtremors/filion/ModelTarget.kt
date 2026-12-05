@@ -1,12 +1,15 @@
 package dev.qtremors.filion
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 
+@Immutable
 data class FolderItem(
     val uri: Uri,
     val displayName: String
 )
 
+@Immutable
 data class ModelTarget(
     val uri: Uri,
     val displayName: String,

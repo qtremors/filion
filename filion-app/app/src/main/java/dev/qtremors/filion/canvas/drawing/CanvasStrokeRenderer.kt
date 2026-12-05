@@ -26,43 +26,96 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
+ * Caches prebuilt Compose Path and styled offset lists for committed strokes so
+ * active drawing frames do not reallocate paths or recompute smoothing/jitter.
+ */
+class CanvasStrokePathCache {
+    private val pathCache = HashMap<Long, Path>()
+    private val stylusOffsetCache = HashMap<Long, List<Offset>>()
+
+    fun getOrBuildPath(stroke: CanvasStroke, width: Float): Path {
+        return pathCache.getOrPut(stroke.id) {
+            CanvasStrokeRenderer.buildPenPath(stroke.points, stroke.penStyle, width)
+        }
+    }
+
+    fun getOrBuildStylusOffsets(stroke: CanvasStroke, width: Float): List<Offset> {
+        return stylusOffsetCache.getOrPut(stroke.id) {
+            CanvasStrokeRenderer.styleOffsets(stroke.stylusPoints.map { it.offset }, stroke.penStyle, width)
+        }
+    }
+
+    fun retainOnly(activeIds: Set<Long>) {
+        if (pathCache.isNotEmpty()) {
+            pathCache.keys.retainAll(activeIds)
+        }
+        if (stylusOffsetCache.isNotEmpty()) {
+            stylusOffsetCache.keys.retainAll(activeIds)
+        }
+    }
+
+    fun clear() {
+        pathCache.clear()
+        stylusOffsetCache.clear()
+    }
+
+    val size: Int get() = pathCache.size + stylusOffsetCache.size
+}
+
+/**
  * Renders vector strokes, pressure-sensitive stylus strokes, shapes, and arrows
  * on Compose DrawScope and Android Canvas.
  */
 object CanvasStrokeRenderer {
 
-    fun DrawScope.drawCommittedStroke(stroke: CanvasStroke) {
+    fun DrawScope.drawCommittedStroke(
+        stroke: CanvasStroke,
+        cache: CanvasStrokePathCache? = null
+    ) {
         when (stroke.tool) {
             CanvasTool.PEN -> {
                 if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
+                    val offsets = cache?.getOrBuildStylusOffsets(stroke, stroke.strokeWidth)
+                        ?: styleOffsets(stroke.stylusPoints.map { it.offset }, stroke.penStyle, stroke.strokeWidth)
                     drawPressureSensitiveStroke(
                         stylusPoints = stroke.stylusPoints,
+                        styledOffsets = offsets,
                         color = stroke.color,
                         baseWidth = stroke.strokeWidth,
-                        penStyle = stroke.penStyle,
                         baseAlpha = 1f
+                    )
+                } else if (stroke.points.size >= 2 && cache != null) {
+                    drawCachedPenPath(
+                        path = cache.getOrBuildPath(stroke, stroke.strokeWidth),
+                        color = stroke.color,
+                        width = stroke.strokeWidth,
+                        alpha = 1f
                     )
                 } else {
                     drawPenStroke(stroke.points, stroke.color, stroke.strokeWidth, stroke.penStyle, 1f)
                 }
             }
             CanvasTool.HIGHLIGHTER -> {
+                val width = stroke.strokeWidth * 2.5f
                 if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
+                    val offsets = cache?.getOrBuildStylusOffsets(stroke, width)
+                        ?: styleOffsets(stroke.stylusPoints.map { it.offset }, stroke.penStyle, width)
                     drawPressureSensitiveStroke(
                         stylusPoints = stroke.stylusPoints,
+                        styledOffsets = offsets,
                         color = stroke.color,
-                        baseWidth = stroke.strokeWidth * 2.5f,
-                        penStyle = stroke.penStyle,
+                        baseWidth = width,
                         baseAlpha = 0.35f
                     )
-                } else {
-                    drawPenStroke(
-                        stroke.points,
-                        stroke.color,
-                        stroke.strokeWidth * 2.5f,
-                        stroke.penStyle,
-                        0.35f
+                } else if (stroke.points.size >= 2 && cache != null) {
+                    drawCachedPenPath(
+                        path = cache.getOrBuildPath(stroke, width),
+                        color = stroke.color,
+                        width = width,
+                        alpha = 0.35f
                     )
+                } else {
+                    drawPenStroke(stroke.points, stroke.color, width, stroke.penStyle, 0.35f)
                 }
             }
             CanvasTool.ARROW -> {
@@ -101,16 +154,19 @@ object CanvasStrokeRenderer {
         when (tool) {
             CanvasTool.PEN -> {
                 if (isFromStylus && stylusPoints.size >= 2) {
-                    drawPressureSensitiveStroke(stylusPoints, color, width, penStyle, 1f)
+                    val offsets = styleOffsets(stylusPoints.map { it.offset }, penStyle, width)
+                    drawPressureSensitiveStroke(stylusPoints, offsets, color, width, 1f)
                 } else {
                     drawPenStroke(points, color, width, penStyle, 1f)
                 }
             }
             CanvasTool.HIGHLIGHTER -> {
+                val effectiveWidth = width * 2.5f
                 if (isFromStylus && stylusPoints.size >= 2) {
-                    drawPressureSensitiveStroke(stylusPoints, color, width * 2.5f, penStyle, 0.35f)
+                    val offsets = styleOffsets(stylusPoints.map { it.offset }, penStyle, effectiveWidth)
+                    drawPressureSensitiveStroke(stylusPoints, offsets, color, effectiveWidth, 0.35f)
                 } else {
-                    drawPenStroke(points, color, width * 2.5f, penStyle, 0.35f)
+                    drawPenStroke(points, color, effectiveWidth, penStyle, 0.35f)
                 }
             }
             CanvasTool.ARROW -> {
@@ -136,11 +192,56 @@ object CanvasStrokeRenderer {
         }
     }
 
+    internal fun buildPenPath(
+        points: List<Offset>,
+        penStyle: PenStyle,
+        width: Float
+    ): Path {
+        val path = Path()
+        if (points.isEmpty()) return path
+        val renderPoints = styleOffsets(points, penStyle, width)
+        path.moveTo(renderPoints[0].x, renderPoints[0].y)
+        for (i in 1 until renderPoints.size) {
+            val prev = renderPoints[i - 1]
+            val curr = renderPoints[i]
+            val midX = (prev.x + curr.x) / 2f
+            val midY = (prev.y + curr.y) / 2f
+            path.quadraticTo(prev.x, prev.y, midX, midY)
+        }
+        path.lineTo(renderPoints.last().x, renderPoints.last().y)
+        return path
+    }
+
+    internal fun styleOffsets(
+        points: List<Offset>,
+        penStyle: PenStyle,
+        strokeWidth: Float
+    ): List<Offset> = when (penStyle) {
+        PenStyle.SMOOTH -> smoothPoints(points)
+        PenStyle.ROUGH -> roughenPoints(points, strokeWidth)
+        PenStyle.NORMAL -> points
+    }
+
+    private fun DrawScope.drawCachedPenPath(
+        path: Path,
+        color: Color,
+        width: Float,
+        alpha: Float
+    ) {
+        val drawColor = color.copy(alpha = color.alpha * alpha)
+        val strokeStyle = Stroke(
+            width = width.coerceAtLeast(1f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        drawPath(path, color = drawColor, style = strokeStyle)
+    }
+
     private fun DrawScope.drawPressureSensitiveStroke(
         stylusPoints: List<CanvasStylusPoint>,
+        styledOffsets: List<Offset>,
         color: Color,
         baseWidth: Float,
-        penStyle: PenStyle,
         baseAlpha: Float
     ) {
         if (stylusPoints.isEmpty()) return
@@ -152,7 +253,6 @@ object CanvasStrokeRenderer {
             return
         }
 
-        val styledOffsets = applyPenStyle(stylusPoints.map { it.offset }, penStyle, baseWidth)
         for (i in 0 until stylusPoints.size - 1) {
             val s0 = stylusPoints[i]
             val s1 = stylusPoints[i + 1]
@@ -181,42 +281,12 @@ object CanvasStrokeRenderer {
     ) {
         if (points.isEmpty()) return
         val drawColor = color.copy(alpha = color.alpha * alpha)
-        val strokeStyle = Stroke(
-            width = width.coerceAtLeast(1f),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-
         if (points.size == 1) {
             drawCircle(color = drawColor, radius = width / 2f, center = points[0])
             return
         }
-
-        val renderPoints = applyPenStyle(points, penStyle, width)
-
-        val path = Path()
-        path.moveTo(renderPoints[0].x, renderPoints[0].y)
-
-        for (i in 1 until renderPoints.size) {
-            val prev = renderPoints[i - 1]
-            val curr = renderPoints[i]
-            val midX = (prev.x + curr.x) / 2f
-            val midY = (prev.y + curr.y) / 2f
-            path.quadraticTo(prev.x, prev.y, midX, midY)
-        }
-        path.lineTo(renderPoints.last().x, renderPoints.last().y)
-
-        drawPath(path, color = drawColor, style = strokeStyle)
-    }
-
-    private fun applyPenStyle(
-        points: List<Offset>,
-        penStyle: PenStyle,
-        strokeWidth: Float
-    ): List<Offset> = when (penStyle) {
-        PenStyle.SMOOTH -> smoothPoints(points)
-        PenStyle.ROUGH -> roughenPoints(points, strokeWidth)
-        PenStyle.NORMAL -> points
+        val path = buildPenPath(points, penStyle, width)
+        drawCachedPenPath(path, color, width, alpha)
     }
 
     private fun smoothPoints(points: List<Offset>): List<Offset> {
@@ -390,7 +460,7 @@ object CanvasStrokeRenderer {
                     }
                     if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
                         paint.style = Paint.Style.STROKE
-                        val styledOffsets = applyPenStyle(
+                        val styledOffsets = styleOffsets(
                             stroke.stylusPoints.map { it.offset },
                             stroke.penStyle,
                             baseWidth
@@ -413,7 +483,7 @@ object CanvasStrokeRenderer {
                     } else {
                         paint.style = Paint.Style.STROKE
                         paint.strokeWidth = baseWidth
-                        val pts = applyPenStyle(stroke.points, stroke.penStyle, baseWidth)
+                        val pts = styleOffsets(stroke.points, stroke.penStyle, baseWidth)
                         val path = android.graphics.Path()
                         path.moveTo(pts[0].x, pts[0].y)
                         for (i in 1 until pts.size) {

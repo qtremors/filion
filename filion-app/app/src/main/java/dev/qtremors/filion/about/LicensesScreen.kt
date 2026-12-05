@@ -5,36 +5,37 @@ package dev.qtremors.filion.about
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
@@ -51,12 +51,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
-import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@Immutable
 private data class LibraryInfo(
     val name: String,
     val license: String,
@@ -83,19 +85,24 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showApacheText by rememberSaveable { mutableStateOf(false) }
+    var apacheText by remember { mutableStateOf<String?>(null) }
 
-    val apacheText = remember(resources) {
-        runCatching {
-            resources.openRawResource(R.raw.apache_2_0)
-                .bufferedReader()
-                .use { it.readText() }
-        }.getOrDefault("Apache License 2.0")
+    LaunchedEffect(showApacheText, resources) {
+        if (showApacheText && apacheText == null) {
+            apacheText = withContext(Dispatchers.IO) {
+                runCatching {
+                    resources.openRawResource(R.raw.apache_2_0)
+                        .bufferedReader()
+                        .use { it.readText() }
+                }.getOrDefault("Apache License 2.0")
+            }
+        }
     }
 
     FilionScreenScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            LargeFlexibleTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.open_source_licenses),
@@ -107,9 +114,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(
                         onClick = onNavigateBack,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .bounceClickable(onClick = onNavigateBack)
+                        shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -124,15 +129,15 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = MaterialTheme.spacing.screenGutter),
             contentPadding = PaddingValues(
-                top = 16.dp,
+                top = MaterialTheme.spacing.medium,
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
                     MaterialTheme.spacing.screenGutter
             ),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            item {
+            item(key = "licenses_notice") {
                 SegmentedListItem(
                     onClick = {},
                     shapes = expressiveSegmentedShapes(index = 0, count = 1),
@@ -149,7 +154,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                 )
             }
 
-            item {
+            item(key = "licenses_list") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilionSectionHeader(text = stringResource(R.string.licenses_section_libraries))
                     Column(
@@ -162,42 +167,32 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                                 content = { Text(lib.name) },
                                 supportingContent = { Text(lib.license) },
                                 leadingContent = {
-                                    Box(
-                                        modifier = Modifier.fillMaxHeight(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Description,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                 },
                                 trailingContent = {
-                                    Box(
-                                        modifier = Modifier.fillMaxHeight(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 },
                                 colors = ListItemDefaults.segmentedColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                ),
-                                modifier = Modifier.height(IntrinsicSize.Min)
+                                )
                             )
                         }
                     }
                 }
             }
 
-            item {
+            item(key = "apache_toggle") {
                 OutlinedButton(
                     onClick = { showApacheText = !showApacheText },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -209,14 +204,26 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
             }
 
             if (showApacheText) {
-                item {
+                item(key = "apache_text") {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = apacheText,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                        val loadedText = apacheText
+                        if (loadedText == null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LoadingIndicator(modifier = Modifier.size(36.dp))
+                            }
+                        } else {
+                            Text(
+                                text = loadedText,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
                     }
                 }
             }

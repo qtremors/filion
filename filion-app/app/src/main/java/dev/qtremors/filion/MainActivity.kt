@@ -67,10 +67,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import dev.qtremors.filion.about.AboutScreen
 import dev.qtremors.filion.about.LicensesScreen
@@ -80,6 +82,7 @@ import dev.qtremors.filion.settings.FilionPreferences
 import dev.qtremors.filion.settings.FolderAddResult
 import dev.qtremors.filion.settings.SettingsScreen
 import dev.qtremors.filion.settings.ThemeMode
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.FilionTheme
 import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.ui.formatViewerFileSize
@@ -161,6 +164,8 @@ class MainActivity : ComponentActivity() {
                 var localModels by remember { mutableStateOf(preloadedModels) }
                 var savedFolderItems by remember { mutableStateOf(preloadedFolders) }
                 var recentModels by remember { mutableStateOf(preferences.recentModels()) }
+                var isRefreshingModels by remember { mutableStateOf(false) }
+                var refreshJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                 var destinationStack by remember {
                     mutableStateOf(listOf(AppDestination.HOME))
                 }
@@ -238,14 +243,20 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val refreshLocalModels: () -> Unit = {
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val folders = loadSavedFolders(context)
-                        val files = scanLocalGlbFiles(context)
-                        val recents = preferences.recentModels()
-                        withContext(Dispatchers.Main) {
-                            savedFolderItems = folders
-                            localModels = files
-                            recentModels = recents
+                    refreshJob?.cancel()
+                    refreshJob = lifecycleScope.launch(Dispatchers.IO) {
+                        withContext(Dispatchers.Main) { isRefreshingModels = true }
+                        try {
+                            val folders = loadSavedFolders(context)
+                            val files = scanLocalGlbFiles(context)
+                            val recents = preferences.recentModels()
+                            withContext(Dispatchers.Main) {
+                                savedFolderItems = folders
+                                localModels = files
+                                recentModels = recents
+                            }
+                        } finally {
+                            withContext(Dispatchers.Main) { isRefreshingModels = false }
                         }
                     }
                 }
@@ -298,8 +309,40 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = activeScreen,
                         transitionSpec = {
-                            fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                                fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                            val depth: (ActiveScreen) -> Int = { s ->
+                                when (s) {
+                                    is ActiveScreen.NavDestination -> when (s.destination) {
+                                        AppDestination.HOME -> 0
+                                        AppDestination.SETTINGS -> 1
+                                        AppDestination.ABOUT -> 2
+                                        AppDestination.LICENSES -> 3
+                                        AppDestination.CANVAS -> 1
+                                    }
+                                    is ActiveScreen.Viewer -> 2
+                                    ActiveScreen.Canvas -> 2
+                                }
+                            }
+                            if (FilionMotion.reducedMotion) {
+                                fadeIn(FilionMotion.tweenSpec(0)) togetherWith fadeOut(FilionMotion.tweenSpec(0))
+                            } else if (depth(targetState) >= depth(initialState)) {
+                                (slideInHorizontally(
+                                    initialOffsetX = { it / 4 },
+                                    animationSpec = FilionMotion.spatialSpring()
+                                ) + fadeIn(FilionMotion.tweenSpec(180, delayMillis = 30))) togetherWith
+                                    (scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = FilionMotion.spatialSpring()
+                                    ) + fadeOut(FilionMotion.tweenSpec(160)))
+                            } else {
+                                (scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = FilionMotion.spatialSpring()
+                                ) + fadeIn(FilionMotion.tweenSpec(180))) togetherWith
+                                    (slideOutHorizontally(
+                                        targetOffsetX = { it },
+                                        animationSpec = FilionMotion.spatialSpring()
+                                    ) + fadeOut(FilionMotion.tweenSpec(160)))
+                            }
                         },
                         label = "activeScreenTransition"
                     ) { screen ->
@@ -335,6 +378,9 @@ class MainActivity : ComponentActivity() {
                                 onNavigateBack = { activeTarget = null },
                                 onShare = { shareTarget(screen.target) },
                                 onOpenWith = { openTargetWithChooser(screen.target) },
+                                onOpenCanvas = {
+                                    destinationStack = destinationStack.push(AppDestination.CANVAS)
+                                },
                                 onLoadError = { error ->
                                     if (error is SecurityException) {
                                         preferences.removeRecentModel(screen.target.uri)
@@ -360,7 +406,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenCanvas = {
                                         destinationStack = destinationStack.push(AppDestination.CANVAS)
-                                    }
+                                    },
+                                    isRefreshing = isRefreshingModels
                                 )
                                 AppDestination.CANVAS -> CanvasScreen(
                                     onNavigateBack = { destinationStack = destinationStack.pop() },

@@ -2,20 +2,30 @@ package dev.qtremors.filion.canvas.drawing
 
 import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
-import kotlin.math.floor
 
 /**
- * Renders background patterns (dots, grid, plain, transparent) aligned to zoom and pan.
+ * Renders background patterns (dots, grid, plain, transparent) aligned to zoom and pan
+ * with adaptive level-of-detail spacing and batched dot drawing.
  */
 object CanvasBackgroundRenderer {
 
     private const val PATTERN_SPACING = 48f
+    private const val MIN_VISIBLE_SPACING = 20f
     private const val DOT_RADIUS = 2.5f
     private const val GRID_STROKE_WIDTH = 1.2f
+
+    internal fun effectivePatternSpacing(zoomScale: Float): Float {
+        var spacing = (PATTERN_SPACING * zoomScale.coerceAtLeast(0.05f))
+        while (spacing < MIN_VISIBLE_SPACING) {
+            spacing *= 2f
+        }
+        return spacing
+    }
 
     fun DrawScope.drawCanvasBackground(
         backgroundMode: CanvasBackgroundMode,
@@ -44,22 +54,32 @@ object CanvasBackgroundRenderer {
         panOffset: Offset,
         zoomScale: Float
     ) {
-        val scaledSpacing = PATTERN_SPACING * zoomScale
+        val scaledSpacing = effectivePatternSpacing(zoomScale)
         val startX = (panOffset.x % scaledSpacing + scaledSpacing) % scaledSpacing
         val startY = (panOffset.y % scaledSpacing + scaledSpacing) % scaledSpacing
+        val cols = ((size.width + scaledSpacing) / scaledSpacing).toInt() + 1
+        val rows = ((size.height + scaledSpacing) / scaledSpacing).toInt() + 1
+        val points = ArrayList<Offset>(cols * rows)
 
         var y = startY
         while (y < size.height + scaledSpacing) {
             var x = startX
             while (x < size.width + scaledSpacing) {
-                drawCircle(
-                    color = patternColor,
-                    radius = DOT_RADIUS * zoomScale.coerceIn(0.8f, 2f),
-                    center = Offset(x, y)
-                )
+                points.add(Offset(x, y))
                 x += scaledSpacing
             }
             y += scaledSpacing
+        }
+
+        if (points.isNotEmpty()) {
+            val dotDiameter = (DOT_RADIUS * 2f) * zoomScale.coerceIn(0.8f, 2f)
+            drawPoints(
+                points = points,
+                pointMode = PointMode.Points,
+                color = patternColor,
+                strokeWidth = dotDiameter,
+                cap = StrokeCap.Round
+            )
         }
     }
 
@@ -68,7 +88,7 @@ object CanvasBackgroundRenderer {
         panOffset: Offset,
         zoomScale: Float
     ) {
-        val scaledSpacing = PATTERN_SPACING * zoomScale
+        val scaledSpacing = effectivePatternSpacing(zoomScale)
         val startX = (panOffset.x % scaledSpacing + scaledSpacing) % scaledSpacing
         val startY = (panOffset.y % scaledSpacing + scaledSpacing) % scaledSpacing
 

@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ViewerStatusCard(
     title: String,
@@ -42,16 +47,27 @@ fun ViewerStatusCard(
             .fillMaxWidth()
             .padding(24.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.7f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        LoadingIndicator(
+            color = Color.White,
+            modifier = Modifier.size(44.dp)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
         Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(detail, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = detail,
+            color = Color.White.copy(alpha = 0.7f),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ViewerErrorCard(
     message: String,
@@ -64,7 +80,7 @@ fun ViewerErrorCard(
             .fillMaxWidth()
             .padding(24.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.7f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -82,11 +98,15 @@ fun ViewerErrorCard(
         ) {
             OutlinedButton(
                 onClick = onNavigateBack,
+                shapes = ButtonDefaults.shapes(),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
             ) {
                 Text(stringResource(R.string.back), color = Color.White)
             }
-            Button(onClick = onOpenWith) {
+            Button(
+                onClick = onOpenWith,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.image_gallery_open_with))
@@ -95,6 +115,7 @@ fun ViewerErrorCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ModelInfoDialog(
     title: String,
@@ -115,7 +136,10 @@ fun ModelInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text(stringResource(android.R.string.ok))
             }
         }

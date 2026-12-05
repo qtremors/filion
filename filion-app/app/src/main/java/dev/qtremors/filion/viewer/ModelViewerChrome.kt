@@ -1,16 +1,21 @@
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
+)
+
 package dev.qtremors.filion.viewer
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
@@ -32,16 +38,21 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,20 +63,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
-import dev.qtremors.filion.theme.bounceClickable
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ExpressiveSwitch
-import dev.qtremors.filion.ui.ViewerDropdownMenuItem
 import dev.qtremors.filion.ui.ViewerSplitButtonGroup
 import dev.qtremors.filion.ui.ViewerToolbarAction
-import dev.qtremors.filion.ui.viewerMenuFirst
-import dev.qtremors.filion.ui.viewerMenuLast
-import dev.qtremors.filion.ui.viewerMenuMiddle
-import dev.qtremors.filion.ui.viewerMenuSingle
+import dev.qtremors.filion.ui.rememberFilionHaptics
 import kotlin.math.roundToInt
 
 val LocalViewerMarqueeFilenames = staticCompositionLocalOf { false }
@@ -78,10 +87,13 @@ internal fun ModelViewerTopOverlay(
     modifier: Modifier = Modifier
 ) {
     val marqueeEnabled = LocalViewerMarqueeFilenames.current
+    val haptics = rememberFilionHaptics()
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessLow)),
+        enter = fadeIn(animationSpec = FilionMotion.rememberTween(180)) +
+            slideInVertically(initialOffsetY = { -it / 2 }, animationSpec = FilionMotion.spatialSpring()),
+        exit = fadeOut(animationSpec = FilionMotion.rememberTween(150)) +
+            slideOutVertically(targetOffsetY = { -it / 2 }, animationSpec = FilionMotion.spatialSpring()),
         modifier = modifier.fillMaxWidth()
     ) {
         Box(
@@ -96,11 +108,15 @@ internal fun ModelViewerTopOverlay(
                     .align(Alignment.Center)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = 0.58f))
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 IconButton(
-                    onClick = onNavigateBack,
+                    onClick = {
+                        haptics.tap()
+                        onNavigateBack()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
                     modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
@@ -146,12 +162,15 @@ internal fun ModelViewerBottomOverlay(
     onResetView: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
+    onOpenCanvas: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessLow)),
+        enter = fadeIn(animationSpec = FilionMotion.rememberTween(180)) +
+            slideInVertically(initialOffsetY = { it / 2 }, animationSpec = FilionMotion.spatialSpring()),
+        exit = fadeOut(animationSpec = FilionMotion.rememberTween(150)) +
+            slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = FilionMotion.spatialSpring()),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -161,8 +180,10 @@ internal fun ModelViewerBottomOverlay(
         ) {
             AnimatedVisibility(
                 visible = state.activeControl != ModelViewerControl.None,
-                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)),
-                exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = fadeIn(animationSpec = FilionMotion.rememberTween(160)) +
+                    slideInVertically(initialOffsetY = { it / 3 }, animationSpec = FilionMotion.spatialSpring()),
+                exit = fadeOut(animationSpec = FilionMotion.rememberTween(140)) +
+                    slideOutVertically(targetOffsetY = { it / 3 }, animationSpec = FilionMotion.spatialSpring())
             ) {
                 ModelViewerControlDrawer(
                     state = state,
@@ -181,6 +202,7 @@ internal fun ModelViewerBottomOverlay(
                 Spacer(Modifier.weight(1f))
                 ModelViewerOverflowMenu(
                     onResetView = onResetView,
+                    onOpenCanvas = onOpenCanvas,
                     onInfo = {
                         onStateChange(state.copy(activeControl = ModelViewerControl.None, infoVisible = true))
                     },
@@ -197,6 +219,7 @@ private fun ModelViewerControlButtons(
     state: ModelViewerState,
     onStateChange: (ModelViewerState) -> Unit
 ) {
+    val haptics = rememberFilionHaptics()
     ViewerSplitButtonGroup(
         actions = listOf(
             ViewerToolbarAction(
@@ -204,6 +227,7 @@ private fun ModelViewerControlButtons(
                 contentDescription = stringResource(R.string.model_viewer_zoom),
                 tint = if (state.activeControl == ModelViewerControl.Zoom) MaterialTheme.colorScheme.primary else Color.White,
                 onClick = {
+                    haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Zoom)))
                 }
             ),
@@ -212,6 +236,7 @@ private fun ModelViewerControlButtons(
                 contentDescription = stringResource(R.string.model_viewer_auto_rotate),
                 tint = if (state.autoRotate) MaterialTheme.colorScheme.primary else Color.White,
                 onClick = {
+                    haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.AutoRotate)))
                 }
             ),
@@ -220,6 +245,7 @@ private fun ModelViewerControlButtons(
                 contentDescription = stringResource(R.string.model_viewer_brightness),
                 tint = if (state.activeControl == ModelViewerControl.Brightness) MaterialTheme.colorScheme.primary else Color.White,
                 onClick = {
+                    haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Brightness)))
                 }
             ),
@@ -228,11 +254,12 @@ private fun ModelViewerControlButtons(
                 contentDescription = stringResource(R.string.model_viewer_background),
                 tint = if (state.activeControl == ModelViewerControl.Background) MaterialTheme.colorScheme.primary else Color.White,
                 onClick = {
+                    haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Background)))
                 }
             )
         ),
-        containerColor = Color.Black.copy(alpha = 0.55f),
+        containerColor = Color.Black.copy(alpha = 0.58f),
         contentColor = Color.White,
         height = 56.dp,
         minWidth = 56.dp,
@@ -240,19 +267,30 @@ private fun ModelViewerControlButtons(
     )
 }
 
+private data class ViewerMenuEntry(
+    val textRes: Int,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
 @Composable
 private fun ModelViewerOverflowMenu(
     onResetView: () -> Unit,
+    onOpenCanvas: () -> Unit,
     onInfo: () -> Unit,
     onOpenWith: () -> Unit,
     onShare: () -> Unit
 ) {
     var menuVisible by remember { mutableStateOf(false) }
+    val haptics = rememberFilionHaptics()
     Box {
         Surface(
-            onClick = { menuVisible = true },
+            onClick = {
+                haptics.tap()
+                menuVisible = true
+            },
             shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.55f),
+            color = Color.Black.copy(alpha = 0.58f),
             modifier = Modifier.size(56.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -264,70 +302,81 @@ private fun ModelViewerOverflowMenu(
                 )
             }
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = menuVisible,
-            onDismissRequest = { menuVisible = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.width(220.dp)
+            onDismissRequest = { menuVisible = false }
         ) {
-            val menuActions = listOf<@Composable () -> Unit>(
-                {
-                    ModelViewerMenuItem(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
-                        menuVisible = false
-                        onResetView()
-                    }
+            val primaryEntries = listOf(
+                ViewerMenuEntry(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
+                    menuVisible = false
+                    onResetView()
                 },
-                {
-                    ModelViewerMenuItem(R.string.action_info, Icons.Default.Info) {
-                        menuVisible = false
-                        onInfo()
-                    }
+                ViewerMenuEntry(R.string.model_viewer_open_canvas, Icons.Default.Draw) {
+                    menuVisible = false
+                    onOpenCanvas()
                 },
-                {
-                    ModelViewerMenuItem(R.string.image_gallery_open_with, Icons.AutoMirrored.Filled.OpenInNew) {
-                        menuVisible = false
-                        onOpenWith()
-                    }
-                },
-                {
-                    ModelViewerMenuItem(R.string.share, Icons.Default.Share) {
-                        menuVisible = false
-                        onShare()
-                    }
+                ViewerMenuEntry(R.string.action_info, Icons.Default.Info) {
+                    menuVisible = false
+                    onInfo()
                 }
             )
-            menuActions.forEachIndexed { index, action ->
-                val shape = when {
-                    menuActions.size == 1 -> MaterialTheme.shapes.viewerMenuSingle
-                    index == 0 -> MaterialTheme.shapes.viewerMenuFirst
-                    index == menuActions.lastIndex -> MaterialTheme.shapes.viewerMenuLast
-                    else -> MaterialTheme.shapes.viewerMenuMiddle
+            val shareEntries = listOf(
+                ViewerMenuEntry(R.string.image_gallery_open_with, Icons.AutoMirrored.Filled.OpenInNew) {
+                    menuVisible = false
+                    onOpenWith()
+                },
+                ViewerMenuEntry(R.string.share, Icons.Default.Share) {
+                    menuVisible = false
+                    onShare()
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) { action() }
+            )
+
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(0, 2),
+                containerColor = MenuDefaults.groupVibrantContainerColor
+            ) {
+                primaryEntries.forEachIndexed { index, entry ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(entry.textRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(entry.icon, contentDescription = null) },
+                        onClick = entry.onClick,
+                        shape = MenuDefaults.itemShape(index, primaryEntries.size).shape,
+                        colors = MenuDefaults.itemVibrantColors()
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.size(MenuDefaults.GroupSpacing))
+
+            DropdownMenuGroup(
+                shapes = MenuDefaults.groupShape(1, 2),
+                containerColor = MenuDefaults.groupVibrantContainerColor
+            ) {
+                shareEntries.forEachIndexed { index, entry ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(entry.textRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(entry.icon, contentDescription = null) },
+                        onClick = entry.onClick,
+                        shape = MenuDefaults.itemShape(index, shareEntries.size).shape,
+                        colors = MenuDefaults.itemVibrantColors()
+                    )
+                }
             }
         }
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
-private fun ModelViewerMenuItem(
-    textRes: Int,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit
+private fun ViewerSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>
 ) {
-    ViewerDropdownMenuItem(
-        text = { Text(stringResource(textRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    Slider(
+        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = valueRange
     )
 }
 
@@ -337,9 +386,10 @@ internal fun ModelViewerControlDrawer(
     onStateChange: (ModelViewerState) -> Unit,
     onResetView: () -> Unit
 ) {
+    val haptics = rememberFilionHaptics()
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = Color.Black.copy(alpha = 0.78f),
+        color = Color.Black.copy(alpha = 0.8f),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -351,11 +401,17 @@ internal fun ModelViewerControlDrawer(
             when (state.activeControl) {
                 ModelViewerControl.AutoRotate -> {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Switch) {
+                                onStateChange(state.copy(autoRotate = !state.autoRotate))
+                            }
+                            .padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = stringResource(R.string.model_viewer_auto_rotate),
                                 color = Color.White,
@@ -378,36 +434,36 @@ internal fun ModelViewerControlDrawer(
                             title = stringResource(R.string.model_viewer_rotation_speed),
                             value = stringResource(R.string.model_viewer_rotation_speed_value, state.autoRotateSpeed.roundToInt())
                         )
-                        Slider(
+                        ViewerSlider(
                             value = state.autoRotateSpeed,
                             onValueChange = { onStateChange(state.copy(autoRotateSpeed = it)) },
                             valueRange = 5f..45f
                         )
+                        val presets = listOf(
+                            stringResource(R.string.model_viewer_speed_slow) to 8f,
+                            stringResource(R.string.model_viewer_speed_smooth) to 15f,
+                            stringResource(R.string.model_viewer_speed_fast) to 30f
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
-                            listOf(
-                                "Slow (8°/s)" to 8f,
-                                "Smooth (15°/s)" to 15f,
-                                "Fast (30°/s)" to 30f
-                            ).forEach { (label, speed) ->
+                            presets.forEachIndexed { index, (label, speed) ->
                                 val selected = state.autoRotateSpeed.roundToInt() == speed.roundToInt()
-                                Surface(
-                                    onClick = { onStateChange(state.copy(autoRotateSpeed = speed)) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
-                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
-                                    modifier = Modifier.weight(1f)
+                                ToggleButton(
+                                    checked = selected,
+                                    onCheckedChange = {
+                                        haptics.tap()
+                                        onStateChange(state.copy(autoRotateSpeed = speed))
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shapes = when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    }
                                 ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -418,16 +474,18 @@ internal fun ModelViewerControlDrawer(
                         title = stringResource(R.string.model_viewer_zoom),
                         value = stringResource(R.string.model_viewer_zoom_value, (state.zoomScale * 100).roundToInt())
                     )
-                    Slider(
+                    ViewerSlider(
                         value = state.zoomScale,
                         onValueChange = { onStateChange(state.copy(zoomScale = it)) },
                         valueRange = 0.3f..4f
                     )
                     OutlinedButton(
-                        onClick = onResetView,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bounceClickable(onClick = onResetView)
+                        onClick = {
+                            haptics.tap()
+                            onResetView()
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -439,7 +497,7 @@ internal fun ModelViewerControlDrawer(
                         title = stringResource(R.string.model_viewer_brightness),
                         value = stringResource(R.string.model_viewer_brightness_value, (state.lightBrightness * 100).roundToInt())
                     )
-                    Slider(
+                    ViewerSlider(
                         value = state.lightBrightness,
                         onValueChange = { onStateChange(state.copy(lightBrightness = it)) },
                         valueRange = 0.35f..2.5f
@@ -450,27 +508,27 @@ internal fun ModelViewerControlDrawer(
                         title = stringResource(R.string.model_viewer_background),
                         value = state.backgroundMode.label()
                     )
+                    val modes = ModelViewerBackground.entries
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ModelViewerBackground.entries.forEach { mode ->
-                            val selected = mode == state.backgroundMode
-                            Surface(
-                                onClick = { onStateChange(state.copy(backgroundMode = mode)) },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) Color.White else Color.White.copy(alpha = 0.12f),
-                                contentColor = if (selected) Color.Black else Color.White,
-                                modifier = Modifier.weight(1f)
+                        modes.forEachIndexed { index, mode ->
+                            ToggleButton(
+                                checked = mode == state.backgroundMode,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    onStateChange(state.copy(backgroundMode = mode))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
                             ) {
-                                Text(
-                                    text = mode.label(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                                )
+                                Text(mode.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

@@ -99,7 +99,8 @@ val OledColorScheme = darkColorScheme(
     surfaceContainerLow = Color(0xFF0A0A0A),
     surfaceContainer = Color(0xFF111111),
     surfaceContainerHigh = Color(0xFF1A1A1A),
-    surfaceContainerHighest = Color(0xFF222222),
+    surfaceContainerHighest = Color(0xFF262626),
+    surfaceBright = Color(0xFF141414),
     outline = Color(0xFF8A8A8A),
     outlineVariant = Color(0xFF454545)
 )

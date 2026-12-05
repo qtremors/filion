@@ -30,12 +30,14 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -88,7 +90,7 @@ fun SettingsScreen(
     FilionScreenScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            LargeFlexibleTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
@@ -100,9 +102,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onNavigateBack,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .bounceClickable(onClick = onNavigateBack)
+                        shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -185,7 +185,10 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilionSectionHeader(text = stringResource(R.string.section_scan_folders))
-                        TextButton(onClick = onAddFolder) {
+                        TextButton(
+                            onClick = onAddFolder,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Text(stringResource(R.string.add_folder))
                         }
@@ -239,7 +242,10 @@ fun SettingsScreen(
                                             modifier = Modifier.fillMaxHeight(),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            IconButton(onClick = { onRemoveFolder(folder.uri) }) {
+                                            IconButton(
+                                                onClick = { onRemoveFolder(folder.uri) },
+                                                shapes = IconButtonDefaults.shapes()
+                                            ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Delete,
                                                     contentDescription = stringResource(

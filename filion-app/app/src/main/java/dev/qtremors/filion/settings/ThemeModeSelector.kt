@@ -40,8 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.LocalReducedMotionEnabled
 import dev.qtremors.filion.theme.titleMediumBold
+import dev.qtremors.filion.ui.rememberFilionHaptics
 
 @Composable
 fun ThemeModeSelector(
@@ -99,22 +101,23 @@ fun ThemeModeCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val reducedMotion = LocalReducedMotionEnabled.current
+    val haptics = rememberFilionHaptics()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reducedMotion) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (isPressed && !reducedMotion) 0.94f else 1f,
+        animationSpec = FilionMotion.pressSpring(),
         label = "cardScale"
     )
 
+    val colorSpec = FilionMotion.rememberTween<androidx.compose.ui.graphics.Color>(180)
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = colorSpec,
         label = "containerColor"
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = colorSpec,
         label = "contentColor"
     )
 
@@ -122,7 +125,10 @@ fun ThemeModeCard(
         modifier = modifier
             .selectable(
                 selected = isSelected,
-                onClick = { onClick(mode) },
+                onClick = {
+                    haptics.tap()
+                    onClick(mode)
+                },
                 role = Role.RadioButton,
                 interactionSource = interactionSource,
                 indication = null

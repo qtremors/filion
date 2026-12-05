@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.LocalReducedMotionEnabled
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -114,16 +115,36 @@ fun FilionFastScrollbar(
             onBufferOverflow = BufferOverflow.DROP_OLDEST
         )
     }
-    val totalItems = scrollbarState.totalItemsCount
-    val scrollFraction = scrollbarState.scrollFraction()
+    val totalItems by remember(scrollbarState) {
+        derivedStateOf { scrollbarState.totalItemsCount }
+    }
+    val scrollFraction by remember(scrollbarState) {
+        derivedStateOf { scrollbarState.scrollFraction() }
+    }
+    val isScrollInProgress by remember(scrollbarState) {
+        derivedStateOf { scrollbarState.isScrollInProgress }
+    }
     val isDirectInteraction = isDragging || isPressed
     val activeFraction = if (isDragging) dragPositionFraction else scrollFraction
     val targetIndex = scrollbarState.indexForFraction(activeFraction)
     val tooltipText = remember(targetIndex, labelForIndex) { labelForIndex(targetIndex) }
     val reducedMotion = LocalReducedMotionEnabled.current
+    val haptics = rememberFilionHaptics()
     val motionStretch = remember { Animatable(1f) }
     var previousFraction by remember { mutableFloatStateOf(activeFraction) }
     var motionDirection by remember { mutableIntStateOf(1) }
+    var lastHapticLabel by remember { mutableStateOf("") }
+
+    LaunchedEffect(tooltipText, isDragging) {
+        if (isDragging && tooltipText.isNotBlank() && tooltipText != lastHapticLabel) {
+            if (lastHapticLabel.isNotEmpty()) {
+                haptics.tick()
+            }
+            lastHapticLabel = tooltipText
+        } else if (!isDragging) {
+            lastHapticLabel = ""
+        }
+    }
 
     LaunchedEffect(scrollFraction, isDragging) {
         if (!isDragging) {
@@ -150,10 +171,7 @@ fun FilionFastScrollbar(
         motionStretch.snapTo(stretch)
         motionStretch.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
+            animationSpec = FilionMotion.spatialSpring()
         )
     }
 
@@ -163,14 +181,17 @@ fun FilionFastScrollbar(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
         },
+        animationSpec = FilionMotion.rememberTween(160),
         label = "filionScrollbarThumbColor"
     )
     val scrollbarAlphaState = animateFloatAsState(
-        targetValue = if (isDirectInteraction || scrollbarState.isScrollInProgress) 1f else 0f,
+        targetValue = if (isDirectInteraction || isScrollInProgress) 1f else 0f,
+        animationSpec = FilionMotion.rememberTween(180),
         label = "filionScrollbarAlpha"
     )
     val fastScrollAlphaState = animateFloatAsState(
         targetValue = if (isDirectInteraction && tooltipText.isNotBlank()) 1f else 0f,
+        animationSpec = FilionMotion.rememberTween(150),
         label = "filionFastScrollAlpha"
     )
 
@@ -211,6 +232,7 @@ fun FilionFastScrollbar(
                     onDragStart = { offset ->
                         isDragging = true
                         isPressed = true
+                        haptics.dragStart()
                         val thumbHeightPx = thumbHeight.toPx()
                         val handleTop = activeFraction * (size.height - thumbHeightPx).coerceAtLeast(1f)
                         grabOffsetPx = if (offset.y in handleTop..(handleTop + thumbHeightPx)) {

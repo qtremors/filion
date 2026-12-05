@@ -6,13 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +40,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +49,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -72,7 +72,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -95,6 +94,7 @@ import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.LazyListScrollbarState
 import dev.qtremors.filion.ui.formatViewerFileSize
+import dev.qtremors.filion.ui.rememberFilionHaptics
 
 @Composable
 fun HomeScreen(
@@ -108,11 +108,11 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onClearRecentModels: () -> Unit,
     onOpenCanvas: () -> Unit = {},
+    isRefreshing: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var isRefreshing by remember { mutableStateOf(false) }
     var selectedFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
 
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -121,6 +121,11 @@ fun HomeScreen(
     val pullRefreshState = rememberPullToRefreshState()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val haptics = rememberFilionHaptics()
+
+    val folderModelCounts = remember(localModels) {
+        localModels.groupingBy { it.folderName.lowercase() }.eachCount()
+    }
 
     val selectedFolderItem = remember(folders, selectedFolderUri) {
         folders.firstOrNull { it.uri.toString() == selectedFolderUri }
@@ -137,12 +142,29 @@ fun HomeScreen(
     }
 
     val displayedModels = remember(folderFilteredModels, searchQuery) {
-        if (searchQuery.isBlank()) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
             folderFilteredModels
         } else {
             folderFilteredModels.filter {
-                it.displayName.contains(searchQuery.trim(), ignoreCase = true) ||
-                    it.folderName.contains(searchQuery.trim(), ignoreCase = true)
+                it.displayName.contains(trimmed, ignoreCase = true) ||
+                    it.folderName.contains(trimmed, ignoreCase = true)
+            }
+        }
+    }
+
+    val labelForIndex = remember(displayedModels) {
+        { itemIndex: Int ->
+            if (displayedModels.isEmpty()) {
+                ""
+            } else {
+                val safeIndex = itemIndex.coerceIn(0, displayedModels.lastIndex)
+                val firstChar = displayedModels[safeIndex].displayName.trim().firstOrNull()?.uppercaseChar()
+                if (firstChar != null && (firstChar.isLetter() || firstChar.isDigit())) {
+                    firstChar.toString()
+                } else {
+                    "#"
+                }
             }
         }
     }
@@ -158,6 +180,8 @@ fun HomeScreen(
         }
     }
 
+    val modelTypeBadge = stringResource(R.string.model_type_badge)
+
     FilionScreenScaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -170,60 +194,66 @@ fun HomeScreen(
                             placeholder = {
                                 Text(
                                     stringResource(R.string.search_placeholder),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        shapes = IconButtonDefaults.shapes()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.clear_search),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             singleLine = true,
+                            shape = CircleShape,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(end = 8.dp)
                                 .focusRequester(focusRequester)
                         )
                     },
                     navigationIcon = {
                         IconButton(
                             onClick = {
+                                haptics.tap()
                                 isSearchActive = false
                                 searchQuery = ""
                             },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .bounceClickable {
-                                    isSearchActive = false
-                                    searchQuery = ""
-                                }
+                            shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.back)
                             )
                         }
-                    },
-                    actions = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier
-                                .clip(CircleShape)
-                                .bounceClickable { searchQuery = "" }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.clear_search)
-                                )
-                            }
-                        }
                     }
                 )
             } else {
-                LargeTopAppBar(
+                LargeFlexibleTopAppBar(
                     title = {
                         Text(
                             text = stringResource(R.string.app_name),
@@ -236,10 +266,11 @@ fun HomeScreen(
                     actions = {
                         if (localModels.isNotEmpty()) {
                             IconButton(
-                                onClick = { isSearchActive = true },
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .bounceClickable { isSearchActive = true }
+                                onClick = {
+                                    haptics.tap()
+                                    isSearchActive = true
+                                },
+                                shapes = IconButtonDefaults.shapes()
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Search,
@@ -248,10 +279,11 @@ fun HomeScreen(
                             }
                         }
                         IconButton(
-                            onClick = onRefresh,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .bounceClickable(onClick = onRefresh)
+                            onClick = {
+                                haptics.tap()
+                                onRefresh()
+                            },
+                            shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
@@ -259,10 +291,11 @@ fun HomeScreen(
                             )
                         }
                         IconButton(
-                            onClick = onOpenCanvas,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .bounceClickable(onClick = onOpenCanvas)
+                            onClick = {
+                                haptics.tap()
+                                onOpenCanvas()
+                            },
+                            shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Draw,
@@ -270,10 +303,11 @@ fun HomeScreen(
                             )
                         }
                         IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .bounceClickable(onClick = onOpenSettings)
+                            onClick = {
+                                haptics.tap()
+                                onOpenSettings()
+                            },
+                            shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
@@ -293,9 +327,8 @@ fun HomeScreen(
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
-                    isRefreshing = true
+                    haptics.threshold()
                     onRefresh()
-                    isRefreshing = false
                 },
                 state = pullRefreshState,
                 modifier = Modifier.fillMaxSize()
@@ -304,9 +337,9 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = MaterialTheme.spacing.screenGutter),
                     contentPadding = PaddingValues(
-                        top = 16.dp,
+                        top = MaterialTheme.spacing.medium,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
                             MaterialTheme.spacing.screenGutter
                     ),
@@ -388,7 +421,7 @@ fun HomeScreen(
                                         FilionSectionHeader(text = stringResource(R.string.section_folders))
                                         TextButton(
                                             onClick = onAddFolder,
-                                            modifier = Modifier.bounceClickable(onClick = onAddFolder)
+                                            shapes = ButtonDefaults.shapes()
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Add,
@@ -409,7 +442,10 @@ fun HomeScreen(
                                             val isAllSelected = selectedFolderUri == null
                                             FilterChip(
                                                 selected = isAllSelected,
-                                                onClick = { selectedFolderUri = null },
+                                                onClick = {
+                                                    haptics.tap()
+                                                    selectedFolderUri = null
+                                                },
                                                 label = {
                                                     Text(
                                                         stringResource(R.string.all_folders),
@@ -437,18 +473,17 @@ fun HomeScreen(
                                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
                                                 ),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = CircleShape
                                             )
                                         }
 
                                         items(folders, key = { it.uri.toString() }) { folder ->
                                             val isFolderSelected = selectedFolderUri == folder.uri.toString()
-                                            val folderModelCount = localModels.count {
-                                                it.folderName.equals(folder.displayName, ignoreCase = true)
-                                            }
+                                            val folderModelCount = folderModelCounts[folder.displayName.lowercase()] ?: 0
                                             FilterChip(
                                                 selected = isFolderSelected,
                                                 onClick = {
+                                                    haptics.tap()
                                                     selectedFolderUri = if (isFolderSelected) null else folder.uri.toString()
                                                 },
                                                 label = {
@@ -478,7 +513,7 @@ fun HomeScreen(
                                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
                                                 ),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = CircleShape
                                             )
                                         }
                                     }
@@ -504,7 +539,7 @@ fun HomeScreen(
                                         FilionSectionHeader(text = stringResource(R.string.recently_opened))
                                         TextButton(
                                             onClick = onClearRecentModels,
-                                            modifier = Modifier.bounceClickable(onClick = onClearRecentModels)
+                                            shapes = ButtonDefaults.shapes()
                                         ) {
                                             Text(stringResource(R.string.clear_recents))
                                         }
@@ -572,14 +607,10 @@ fun HomeScreen(
                         }
                     }
 
-                    // Header row for Models (only show when there are models or folder/search filter is active)
-                    val showHeader = if (isSearchActive && searchQuery.isNotBlank()) {
-                        true
-                    } else if (selectedFolderItem != null) {
-                        true
-                    } else {
+                    // Header row for Models
+                    val showHeader = (isSearchActive && searchQuery.isNotBlank()) ||
+                        selectedFolderItem != null ||
                         displayedModels.isNotEmpty()
-                    }
 
                     if (showHeader) {
                         item(key = "models_header") {
@@ -596,7 +627,7 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = if (isSearchActive && searchQuery.isNotBlank()) {
-                                            "${displayedModels.size} matching"
+                                            stringResource(R.string.search_matching_count, displayedModels.size)
                                         } else if (selectedFolderItem != null) {
                                             stringResource(R.string.models_in_folder, selectedFolderItem.displayName)
                                         } else {
@@ -609,7 +640,7 @@ fun HomeScreen(
 
                                     if (!isSearchActive && displayedModels.isNotEmpty()) {
                                         Surface(
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = CircleShape,
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                                         ) {
                                             Text(
@@ -626,14 +657,14 @@ fun HomeScreen(
                                 if (!isSearchActive && selectedFolderItem != null) {
                                     TextButton(
                                         onClick = { selectedFolderUri = null },
-                                        modifier = Modifier.bounceClickable { selectedFolderUri = null }
+                                        shapes = ButtonDefaults.shapes()
                                     ) {
                                         Text(stringResource(R.string.show_all))
                                     }
                                 } else if (!isSearchActive && folders.isEmpty()) {
                                     TextButton(
                                         onClick = onAddFolder,
-                                        modifier = Modifier.bounceClickable(onClick = onAddFolder)
+                                        shapes = ButtonDefaults.shapes()
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -680,26 +711,24 @@ fun HomeScreen(
                         ) { index, model ->
                             val folderBadge = if (model.folderName.isNotBlank()) "${model.folderName} • " else ""
                             SegmentedListItem(
-                                onClick = { onSelectLocalModel(model) },
+                                onClick = {
+                                    haptics.tap()
+                                    onSelectLocalModel(model)
+                                },
                                 shapes = expressiveSegmentedShapes(index = index, count = displayedModels.size),
                                 leadingContent = {
-                                    Box(
-                                        modifier = Modifier.fillMaxHeight(),
-                                        contentAlignment = Alignment.Center
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(44.dp)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                            modifier = Modifier.size(44.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ViewInAr,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                            }
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.ViewInAr,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(24.dp)
+                                            )
                                         }
                                     }
                                 },
@@ -714,28 +743,24 @@ fun HomeScreen(
                                 },
                                 supportingContent = {
                                     Text(
-                                        text = "$folderBadge${formatViewerFileSize(model.sizeBytes)} • 3D Model",
+                                        text = "$folderBadge${formatViewerFileSize(model.sizeBytes)} • $modelTypeBadge",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 trailingContent = {
-                                    Box(
-                                        modifier = Modifier.fillMaxHeight(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 },
                                 colors = ListItemDefaults.segmentedColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                ),
-                                modifier = Modifier.height(IntrinsicSize.Min)
+                                )
                             )
                         }
                     }
@@ -745,19 +770,7 @@ fun HomeScreen(
             if (displayedModels.size > 8) {
                 FilionFastScrollbar(
                     scrollbarState = scrollbarState,
-                    labelForIndex = { itemIndex ->
-                        val safeIndex = itemIndex.coerceIn(0, displayedModels.lastIndex)
-                        if (displayedModels.isNotEmpty()) {
-                            val firstChar = displayedModels[safeIndex].displayName.trim().firstOrNull()?.uppercaseChar()
-                            if (firstChar != null && (firstChar.isLetter() || firstChar.isDigit())) {
-                                firstChar.toString()
-                            } else {
-                                "#"
-                            }
-                        } else {
-                            ""
-                        }
-                    },
+                    labelForIndex = labelForIndex,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(
@@ -768,4 +781,3 @@ fun HomeScreen(
         }
     }
 }
-

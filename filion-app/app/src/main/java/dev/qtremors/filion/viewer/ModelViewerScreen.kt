@@ -3,9 +3,7 @@ package dev.qtremors.filion.viewer
 import android.app.Activity
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +11,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.qtremors.filion.R
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ModelInfoDialog
 import dev.qtremors.filion.ui.ViewerErrorCard
 import dev.qtremors.filion.ui.ViewerStatusCard
@@ -61,12 +62,15 @@ fun ModelViewerScreen(
     onNavigateBack: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
+    onOpenCanvas: () -> Unit = {},
     onLoadError: ((Throwable) -> Unit)? = null
 ) {
     var viewerState by remember(reference) { mutableStateOf(ModelViewerState()) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
 
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose {
@@ -74,15 +78,17 @@ fun ModelViewerScreen(
         }
     }
 
-    // Smooth turntable rotation loop for screensaver mode
-    LaunchedEffect(viewerState.autoRotate, viewerState.autoRotateSpeed) {
+    // Lifecycle-aware turntable rotation loop that pauses automatically when backgrounded
+    LaunchedEffect(lifecycleOwner, viewerState.autoRotate, viewerState.autoRotateSpeed) {
         if (viewerState.autoRotate) {
-            var lastTime = withFrameNanos { it }
-            while (isActive) {
-                withFrameNanos { currentTime ->
-                    val dt = (currentTime - lastTime) / 1_000_000_000f
-                    lastTime = currentTime
-                    autoRotationAngle = (autoRotationAngle + dt * viewerState.autoRotateSpeed) % 360f
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var lastTime = withFrameNanos { it }
+                while (isActive) {
+                    withFrameNanos { currentTime ->
+                        val dt = ((currentTime - lastTime) / 1_000_000_000f).coerceIn(0f, MAX_FRAME_DELTA_SECONDS)
+                        lastTime = currentTime
+                        autoRotationAngle = (autoRotationAngle + dt * viewerState.autoRotateSpeed) % 360f
+                    }
                 }
             }
         }
@@ -90,18 +96,12 @@ fun ModelViewerScreen(
 
     val animatedZoomScale by animateFloatAsState(
         targetValue = viewerState.zoomScale,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = FilionMotion.spatialSpring(),
         label = "modelZoomScale"
     )
     val animatedLightBrightness by animateFloatAsState(
         targetValue = viewerState.lightBrightness,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = FilionMotion.spatialSpring(),
         label = "modelLightBrightness"
     )
 
@@ -124,7 +124,7 @@ fun ModelViewerScreen(
         ModelViewerBackground.Black -> Color.Black
     }
 
-    SideEffect {
+    LaunchedEffect(environment, animatedLightBrightness) {
         environment.indirectLight?.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
     }
 
@@ -148,24 +148,26 @@ fun ModelViewerScreen(
             }
         }
         onDispose {
-            val window = activity?.window
-            if (window != null) {
-                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            val disposeWindow = activity?.window
+            if (disposeWindow != null) {
+                val insetsController = WindowCompat.getInsetsController(disposeWindow, disposeWindow.decorView)
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
 
-    val resetView = {
-        autoRotationAngle = 0f
-        viewerState = viewerState.copy(
-            zoomScale = 1f,
-            rotationX = 0f,
-            rotationY = 0f,
-            rotationZ = 0f,
-            panX = 0f,
-            panY = 0f
-        )
+    val resetView = remember(reference) {
+        {
+            autoRotationAngle = 0f
+            viewerState = viewerState.copy(
+                zoomScale = 1f,
+                rotationX = 0f,
+                rotationY = 0f,
+                rotationZ = 0f,
+                panX = 0f,
+                panY = 0f
+            )
+        }
     }
 
     BackHandler {
@@ -272,6 +274,7 @@ fun ModelViewerScreen(
                 onResetView = resetView,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
+                onOpenCanvas = onOpenCanvas,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
@@ -290,3 +293,4 @@ fun ModelViewerScreen(
 
 private const val MAIN_LIGHT_INTENSITY = 10_000f
 private const val FILL_LIGHT_INTENSITY = 3_000f
+private const val MAX_FRAME_DELTA_SECONDS = 0.05f
