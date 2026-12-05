@@ -31,7 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.qtremors.filion.R
 import dev.qtremors.filion.theme.FilionMotion
-import dev.qtremors.filion.ui.ModelInfoDialog
+import dev.qtremors.filion.ui.ModelDetailsSheet
 import dev.qtremors.filion.ui.ViewerErrorCard
 import dev.qtremors.filion.ui.ViewerStatusCard
 import io.github.sceneview.SceneView
@@ -59,6 +59,9 @@ fun ModelViewerScreen(
     title: String,
     sizeBytes: Long,
     mimeType: String?,
+    folderName: String = "",
+    defaultBackground: ModelViewerBackground = ModelViewerBackground.Theme,
+    onDefaultBackgroundChange: (ModelViewerBackground) -> Unit = {},
     onNavigateBack: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
@@ -70,7 +73,9 @@ fun ModelViewerScreen(
     onNextModel: (() -> Unit)? = null,
     onLoadError: ((Throwable) -> Unit)? = null
 ) {
-    var viewerState by remember(reference) { mutableStateOf(ModelViewerState()) }
+    var viewerState by remember(reference) {
+        mutableStateOf(ModelViewerState(backgroundMode = defaultBackground))
+    }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
 
     val view = LocalView.current
@@ -241,8 +246,8 @@ fun ModelViewerScreen(
                     ) {
                         ModelNode(
                             modelInstance = instance,
-                            autoAnimate = true,
-                            scaleToUnits = 2f,
+                            autoAnimate = viewerState.playAnimation,
+                            scaleToUnits = 1.25f,
                             centerOrigin = Position(0f, 0f, 0f)
                         )
                     }
@@ -280,7 +285,12 @@ fun ModelViewerScreen(
             ModelViewerBottomOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible,
                 state = viewerState,
-                onStateChange = { viewerState = it },
+                onStateChange = { updated ->
+                    if (updated.backgroundMode != viewerState.backgroundMode) {
+                        onDefaultBackgroundChange(updated.backgroundMode)
+                    }
+                    viewerState = updated
+                },
                 onResetView = resetView,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
@@ -289,11 +299,15 @@ fun ModelViewerScreen(
             )
 
             if (viewerState.infoVisible) {
-                ModelInfoDialog(
+                ModelDetailsSheet(
                     title = title,
                     reference = reference,
                     sizeBytes = sizeBytes,
                     mimeType = mimeType,
+                    folderName = folderName,
+                    onShare = onShare,
+                    onOpenWith = onOpenWith,
+                    onOpenCanvas = onOpenCanvas,
                     onDismiss = { viewerState = viewerState.copy(infoVisible = false) }
                 )
             }

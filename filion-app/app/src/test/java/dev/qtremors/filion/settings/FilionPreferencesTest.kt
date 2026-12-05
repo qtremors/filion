@@ -3,6 +3,7 @@ package dev.qtremors.filion.settings
 import android.content.Context
 import android.net.Uri
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.viewer.ModelViewerBackground
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -222,5 +223,42 @@ class FilionPreferencesTest {
             .putString("model_sort_order", "UNKNOWN")
             .commit()
         assertEquals(ModelSortOrder.NAME_ASC, FilionPreferences(context).modelSortOrder)
+    }
+
+    @Test
+    fun `haptics and default viewer background persist and recover from invalid values`() {
+        assertTrue(preferences.hapticsEnabled)
+        assertEquals(ModelViewerBackground.Theme, preferences.defaultViewerBackground)
+
+        preferences.hapticsEnabled = false
+        preferences.defaultViewerBackground = ModelViewerBackground.Black
+
+        val restored = FilionPreferences(context)
+        assertFalse(restored.hapticsEnabled)
+        assertEquals(ModelViewerBackground.Black, restored.defaultViewerBackground)
+
+        context.getSharedPreferences("filion_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("viewer_default_background", "NEON")
+            .commit()
+        assertEquals(ModelViewerBackground.Theme, FilionPreferences(context).defaultViewerBackground)
+    }
+
+    @Test
+    fun `formatReadableFolderPath formats primary home external and file URIs`() {
+        val primary = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3APictures%2FAssets%2FModels")
+        assertEquals("Internal Storage / Pictures / Assets / Models", formatReadableFolderPath(primary))
+
+        val primaryRoot = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3A")
+        assertEquals("Internal Storage", formatReadableFolderPath(primaryRoot))
+
+        val docs = Uri.parse("content://com.android.externalstorage.documents/tree/home%3A3D%20Models")
+        assertEquals("Documents / 3D Models", formatReadableFolderPath(docs))
+
+        val sdCard = Uri.parse("content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AModels")
+        assertEquals("1A2B-3C4D / Models", formatReadableFolderPath(sdCard))
+
+        val fileUri = Uri.parse("file:///storage/emulated/0/Models/")
+        assertEquals("/storage/emulated/0/Models", formatReadableFolderPath(fileUri))
     }
 }

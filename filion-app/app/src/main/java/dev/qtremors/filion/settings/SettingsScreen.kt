@@ -4,21 +4,16 @@ package dev.qtremors.filion.settings
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -30,6 +25,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,22 +42,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.FolderItem
 import dev.qtremors.filion.R
-import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.ExpressiveSwitch
 import dev.qtremors.filion.ui.FilionListSurface
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.rememberFilionHaptics
+import dev.qtremors.filion.viewer.ModelViewerBackground
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,6 +67,8 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     dynamicColor: Boolean,
     dynamicColorAvailable: Boolean,
+    hapticsEnabled: Boolean,
+    defaultViewerBackground: ModelViewerBackground,
     folders: List<FolderItem>,
     canvasHapticsLevel: CanvasHapticsLevel,
     canvasPinTopToolbar: Boolean,
@@ -76,6 +76,8 @@ fun SettingsScreen(
     canvasStylusOnlyMode: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onHapticsEnabledChange: (Boolean) -> Unit,
+    onDefaultViewerBackgroundChange: (ModelViewerBackground) -> Unit,
     onCanvasHapticsLevelChange: (CanvasHapticsLevel) -> Unit,
     onCanvasPinTopToolbarChange: (Boolean) -> Unit,
     onCanvasProgressiveBlurChange: (Boolean) -> Unit,
@@ -86,6 +88,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val haptics = rememberFilionHaptics()
 
     FilionScreenScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -101,7 +104,10 @@ fun SettingsScreen(
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
-                        onClick = onNavigateBack,
+                        onClick = {
+                            haptics.tap()
+                            onNavigateBack()
+                        },
                         shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
@@ -117,16 +123,16 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = MaterialTheme.spacing.screenGutter),
             contentPadding = PaddingValues(
-                top = 16.dp,
+                top = MaterialTheme.spacing.medium,
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                    MaterialTheme.spacing.screenGutter
+                    MaterialTheme.spacing.large
             ),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             // Appearance Section
-            item {
+            item(key = "section_appearance") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilionSectionHeader(text = stringResource(R.string.section_appearance))
                     FilionListSurface {
@@ -135,49 +141,109 @@ fun SettingsScreen(
                             onModeSelected = onThemeModeChange
                         )
                     }
-                    SegmentedListItem(
-                        checked = dynamicColor && dynamicColorAvailable,
-                        onCheckedChange = onDynamicColorChange,
-                        enabled = dynamicColorAvailable,
-                        shapes = expressiveSegmentedShapes(index = 0, count = 1),
-                        leadingContent = {
-                            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Palette,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                        SegmentedListItem(
+                            checked = dynamicColor && dynamicColorAvailable,
+                            onCheckedChange = onDynamicColorChange,
+                            enabled = dynamicColorAvailable,
+                            shapes = expressiveSegmentedShapes(index = 0, count = 2),
+                            leadingContent = {
+                                IconBadge(icon = Icons.Default.Palette, key = "dynamic_color")
+                            },
+                            content = { Text(stringResource(R.string.dynamic_color)) },
+                            supportingContent = {
+                                Text(
+                                    if (dynamicColorAvailable) {
+                                        stringResource(R.string.dynamic_color_description)
+                                    } else {
+                                        stringResource(R.string.dynamic_color_unavailable)
+                                    }
                                 )
-                            }
-                        },
-                        content = { Text(stringResource(R.string.dynamic_color)) },
-                        supportingContent = {
-                            Text(
-                                if (dynamicColorAvailable) {
-                                    stringResource(R.string.dynamic_color_description)
-                                } else {
-                                    stringResource(R.string.dynamic_color_unavailable)
-                                }
-                            )
-                        },
-                        trailingContent = {
-                            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            },
+                            trailingContent = {
                                 ExpressiveSwitch(
                                     checked = dynamicColor && dynamicColorAvailable,
-                                    onCheckedChange = if (dynamicColorAvailable) onDynamicColorChange else null,
+                                    onCheckedChange = null,
                                     enabled = dynamicColorAvailable
                                 )
+                            },
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
+                            )
+                        )
+                        SegmentedListItem(
+                            checked = hapticsEnabled,
+                            onCheckedChange = onHapticsEnabledChange,
+                            shapes = expressiveSegmentedShapes(index = 1, count = 2),
+                            leadingContent = {
+                                IconBadge(icon = Icons.Default.Vibration, key = "haptics")
+                            },
+                            content = { Text(stringResource(R.string.haptics_feedback)) },
+                            supportingContent = { Text(stringResource(R.string.haptics_feedback_description)) },
+                            trailingContent = {
+                                ExpressiveSwitch(
+                                    checked = hapticsEnabled,
+                                    onCheckedChange = null
+                                )
+                            },
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
+                            )
+                        )
+                    }
+                }
+            }
+
+            // 3D Viewer Section
+            item(key = "section_viewer") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilionSectionHeader(text = stringResource(R.string.section_viewer))
+                    FilionListSurface {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.viewer_default_background),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val modes = listOf(
+                                ModelViewerBackground.Theme to stringResource(R.string.model_viewer_background_theme),
+                                ModelViewerBackground.White to stringResource(R.string.model_viewer_background_white),
+                                ModelViewerBackground.Black to stringResource(R.string.model_viewer_background_black)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                            ) {
+                                modes.forEachIndexed { index, (mode, label) ->
+                                    ToggleButton(
+                                        checked = defaultViewerBackground == mode,
+                                        onCheckedChange = {
+                                            haptics.tap()
+                                            onDefaultViewerBackgroundChange(mode)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shapes = when (index) {
+                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                            modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                        }
+                                    ) {
+                                        Text(label, maxLines = 1, softWrap = false)
+                                    }
+                                }
                             }
-                        },
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ),
-                        modifier = Modifier.height(IntrinsicSize.Min)
-                    )
+                        }
+                    }
                 }
             }
 
             // Scan Folders Section
-            item {
+            item(key = "section_folders") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -206,7 +272,7 @@ fun SettingsScreen(
                                 )
                             },
                             colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
                             )
                         )
                     } else {
@@ -214,53 +280,44 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                         ) {
                             folders.forEachIndexed { index, folder ->
+                                val readablePath = remember(folder.uri) {
+                                    formatReadableFolderPath(folder.uri)
+                                }
                                 SegmentedListItem(
                                     onClick = {},
                                     shapes = expressiveSegmentedShapes(index = index, count = folders.size),
                                     leadingContent = {
-                                        Box(
-                                            modifier = Modifier.fillMaxHeight(),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Folder,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                        IconBadge(icon = Icons.Default.Folder, key = folder.displayName)
                                     },
                                     content = { Text(folder.displayName) },
                                     supportingContent = {
                                         Text(
-                                            text = folder.uri.toString(),
-                                            maxLines = 1,
+                                            text = readablePath,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     },
                                     trailingContent = {
-                                        Box(
-                                            modifier = Modifier.fillMaxHeight(),
-                                            contentAlignment = Alignment.Center
+                                        IconButton(
+                                            onClick = {
+                                                haptics.tap()
+                                                onRemoveFolder(folder.uri)
+                                            },
+                                            shapes = IconButtonDefaults.shapes()
                                         ) {
-                                            IconButton(
-                                                onClick = { onRemoveFolder(folder.uri) },
-                                                shapes = IconButtonDefaults.shapes()
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = stringResource(
-                                                        R.string.remove_folder,
-                                                        folder.displayName
-                                                    ),
-                                                    tint = MaterialTheme.colorScheme.error
-                                                )
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = stringResource(
+                                                    R.string.remove_folder,
+                                                    folder.displayName
+                                                ),
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
                                         }
                                     },
                                     colors = ListItemDefaults.segmentedColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                    ),
-                                    modifier = Modifier.height(IntrinsicSize.Min)
+                                        containerColor = MaterialTheme.colorScheme.surfaceBright
+                                    )
                                 )
                             }
                         }
@@ -269,7 +326,7 @@ fun SettingsScreen(
             }
 
             // Canvas Section
-            item {
+            item(key = "section_canvas") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilionSectionHeader(text = stringResource(R.string.section_canvas))
                     FilionListSurface {
@@ -296,7 +353,10 @@ fun SettingsScreen(
                                 levels.forEachIndexed { index, (level, label) ->
                                     ToggleButton(
                                         checked = canvasHapticsLevel == level,
-                                        onCheckedChange = { onCanvasHapticsLevelChange(level) },
+                                        onCheckedChange = {
+                                            haptics.tap()
+                                            onCanvasHapticsLevelChange(level)
+                                        },
                                         modifier = Modifier.weight(1f),
                                         shapes = when (index) {
                                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -319,28 +379,19 @@ fun SettingsScreen(
                             onCheckedChange = onCanvasPinTopToolbarChange,
                             shapes = expressiveSegmentedShapes(index = 0, count = 3),
                             leadingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                IconBadge(icon = Icons.Default.PushPin, key = "pin_top_bar")
                             },
                             content = { Text(stringResource(R.string.canvas_pin_top_bar)) },
                             supportingContent = { Text(stringResource(R.string.canvas_pin_top_bar_description)) },
                             trailingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    ExpressiveSwitch(
-                                        checked = canvasPinTopToolbar,
-                                        onCheckedChange = onCanvasPinTopToolbarChange
-                                    )
-                                }
+                                ExpressiveSwitch(
+                                    checked = canvasPinTopToolbar,
+                                    onCheckedChange = null
+                                )
                             },
                             colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ),
-                            modifier = Modifier.height(IntrinsicSize.Min)
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
+                            )
                         )
 
                         SegmentedListItem(
@@ -348,28 +399,19 @@ fun SettingsScreen(
                             onCheckedChange = onCanvasProgressiveBlurChange,
                             shapes = expressiveSegmentedShapes(index = 1, count = 3),
                             leadingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.BlurOn,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                IconBadge(icon = Icons.Default.BlurOn, key = "edge_blur")
                             },
                             content = { Text(stringResource(R.string.canvas_edge_blur)) },
                             supportingContent = { Text(stringResource(R.string.canvas_edge_blur_description)) },
                             trailingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    ExpressiveSwitch(
-                                        checked = canvasProgressiveBlur,
-                                        onCheckedChange = onCanvasProgressiveBlurChange
-                                    )
-                                }
+                                ExpressiveSwitch(
+                                    checked = canvasProgressiveBlur,
+                                    onCheckedChange = null
+                                )
                             },
                             colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ),
-                            modifier = Modifier.height(IntrinsicSize.Min)
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
+                            )
                         )
 
                         SegmentedListItem(
@@ -377,63 +419,48 @@ fun SettingsScreen(
                             onCheckedChange = onCanvasStylusOnlyModeChange,
                             shapes = expressiveSegmentedShapes(index = 2, count = 3),
                             leadingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                IconBadge(icon = Icons.Default.Edit, key = "stylus_only")
                             },
                             content = { Text(stringResource(R.string.canvas_stylus_only)) },
                             supportingContent = { Text(stringResource(R.string.canvas_stylus_only_description)) },
                             trailingContent = {
-                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    ExpressiveSwitch(
-                                        checked = canvasStylusOnlyMode,
-                                        onCheckedChange = onCanvasStylusOnlyModeChange
-                                    )
-                                }
+                                ExpressiveSwitch(
+                                    checked = canvasStylusOnlyMode,
+                                    onCheckedChange = null
+                                )
                             },
                             colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ),
-                            modifier = Modifier.height(IntrinsicSize.Min)
+                                containerColor = MaterialTheme.colorScheme.surfaceBright
+                            )
                         )
                     }
                 }
             }
 
             // Info Section
-            item {
+            item(key = "section_info") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilionSectionHeader(text = stringResource(R.string.section_info))
                     SegmentedListItem(
-                        onClick = onOpenAbout,
+                        onClick = {
+                            haptics.tap()
+                            onOpenAbout()
+                        },
                         shapes = expressiveSegmentedShapes(index = 0, count = 1),
                         leadingContent = {
-                            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            IconBadge(icon = Icons.Default.Info, key = "about")
                         },
                         content = { Text(stringResource(R.string.about_title)) },
                         supportingContent = { Text(stringResource(R.string.about_description)) },
                         trailingContent = {
-                            Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null
+                            )
                         },
                         colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ),
-                        modifier = Modifier.height(IntrinsicSize.Min)
+                            containerColor = MaterialTheme.colorScheme.surfaceBright
+                        )
                     )
                 }
             }

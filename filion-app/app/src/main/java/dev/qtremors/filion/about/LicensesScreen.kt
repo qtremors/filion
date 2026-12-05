@@ -2,6 +2,7 @@
 
 package dev.qtremors.filion.about
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -47,7 +49,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
@@ -55,28 +56,67 @@ import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.rememberFilionHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Immutable
 private data class LibraryInfo(
     val name: String,
+    val role: String,
     val license: String,
     val url: String
 )
 
 private val libraries = listOf(
-    LibraryInfo("AndroidX Core KTX", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/core"),
-    LibraryInfo("AndroidX Activity Compose", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/activity"),
-    LibraryInfo("AndroidX Lifecycle Runtime KTX", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/lifecycle"),
-    LibraryInfo("AndroidX Core Splashscreen", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/core"),
-    LibraryInfo("Jetpack Compose UI", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
-    LibraryInfo("Jetpack Compose Material 3", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
-    LibraryInfo("Jetpack Compose Material Icons Extended", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
-    LibraryInfo("Kotlin Coroutines", "Apache 2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
-    LibraryInfo("Google Filament", "Apache 2.0", "https://github.com/google/filament"),
-    LibraryInfo("SceneView", "Apache 2.0", "https://github.com/SceneView/sceneview")
+    LibraryInfo("Google Filament", "Physically based 3D rendering engine", "Apache 2.0", "https://github.com/google/filament"),
+    LibraryInfo("SceneView", "Compose 3D scene and camera controls", "Apache 2.0", "https://github.com/SceneView/sceneview"),
+    LibraryInfo("Jetpack Compose UI", "Declarative UI toolkit", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
+    LibraryInfo("Jetpack Compose Material 3", "Material 3 Expressive components", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
+    LibraryInfo("Material Icons Extended", "Vector icon set", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
+    LibraryInfo("Kotlin Coroutines", "Asynchronous work and state flows", "Apache 2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
+    LibraryInfo("AndroidX Core KTX", "Kotlin extensions for Android APIs", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/core"),
+    LibraryInfo("AndroidX Activity Compose", "Compose activity and picker bindings", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/activity"),
+    LibraryInfo("AndroidX Lifecycle Runtime KTX", "Lifecycle-aware coroutines", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/lifecycle"),
+    LibraryInfo("AndroidX Core Splashscreen", "Startup splash screen handoff", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/core")
 )
+
+/**
+ * Reflows hard-wrapped 80-column license prose into natural paragraphs while
+ * keeping blank lines, list items, and indented blocks intact.
+ */
+internal fun reflowLicenseText(raw: String): String {
+    val lines = raw.replace("\r\n", "\n").split("\n")
+    val out = StringBuilder()
+    val paragraph = StringBuilder()
+
+    fun flushParagraph() {
+        if (paragraph.isNotEmpty()) {
+            if (out.isNotEmpty()) out.append("\n\n")
+            out.append(paragraph)
+            paragraph.clear()
+        }
+    }
+
+    val listPrefix = Regex("""^(\d+\.|[a-zA-Z]\)|[-*])\s+""")
+
+    for (rawLine in lines) {
+        val trimmed = rawLine.trim()
+        if (trimmed.isEmpty()) {
+            flushParagraph()
+        } else if (rawLine.startsWith("   ") || listPrefix.containsMatchIn(trimmed)) {
+            flushParagraph()
+            if (out.isNotEmpty()) out.append("\n")
+            out.append(trimmed)
+        } else {
+            if (paragraph.isNotEmpty()) paragraph.append(' ')
+            paragraph.append(trimmed)
+        }
+    }
+    flushParagraph()
+    return out.toString()
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -84,6 +124,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
     val resources = LocalResources.current
     val uriHandler = LocalUriHandler.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val haptics = rememberFilionHaptics()
     var showApacheText by rememberSaveable { mutableStateOf(false) }
     var apacheText by remember { mutableStateOf<String?>(null) }
 
@@ -91,9 +132,10 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
         if (showApacheText && apacheText == null) {
             apacheText = withContext(Dispatchers.IO) {
                 runCatching {
-                    resources.openRawResource(R.raw.apache_2_0)
+                    val raw = resources.openRawResource(R.raw.apache_2_0)
                         .bufferedReader()
                         .use { it.readText() }
+                    reflowLicenseText(raw)
                 }.getOrDefault("Apache License 2.0")
             }
         }
@@ -113,7 +155,10 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
-                        onClick = onNavigateBack,
+                        onClick = {
+                            haptics.tap()
+                            onNavigateBack()
+                        },
                         shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
@@ -133,7 +178,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
             contentPadding = PaddingValues(
                 top = MaterialTheme.spacing.medium,
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                    MaterialTheme.spacing.screenGutter
+                    MaterialTheme.spacing.large
             ),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
@@ -149,7 +194,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                         )
                     },
                     colors = ListItemDefaults.segmentedColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceBright
                     )
                 )
             }
@@ -162,16 +207,15 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                     ) {
                         libraries.forEachIndexed { index, lib ->
                             SegmentedListItem(
-                                onClick = { uriHandler.openUri(lib.url) },
+                                onClick = {
+                                    haptics.tap()
+                                    uriHandler.openUri(lib.url)
+                                },
                                 shapes = expressiveSegmentedShapes(index = index, count = libraries.size),
                                 content = { Text(lib.name) },
-                                supportingContent = { Text(lib.license) },
+                                supportingContent = { Text("${lib.role} • ${lib.license}") },
                                 leadingContent = {
-                                    Icon(
-                                        imageVector = Icons.Default.Description,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
+                                    IconBadge(icon = Icons.Default.Description, key = lib.name)
                                 },
                                 trailingContent = {
                                     Icon(
@@ -181,7 +225,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                                     )
                                 },
                                 colors = ListItemDefaults.segmentedColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    containerColor = MaterialTheme.colorScheme.surfaceBright
                                 )
                             )
                         }
@@ -190,39 +234,48 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
             }
 
             item(key = "apache_toggle") {
-                OutlinedButton(
-                    onClick = { showApacheText = !showApacheText },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        stringResource(
-                            if (showApacheText) R.string.hide_apache_license else R.string.show_apache_license
-                        )
-                    )
-                }
-            }
-
-            if (showApacheText) {
-                item(key = "apache_text") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        val loadedText = apacheText
-                        if (loadedText == null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                LoadingIndicator(modifier = Modifier.size(36.dp))
-                            }
-                        } else {
-                            Text(
-                                text = loadedText,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(16.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tap()
+                            showApacheText = !showApacheText
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showApacheText) R.string.hide_apache_license else R.string.show_apache_license
                             )
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showApacheText) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceBright,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val loadedText = apacheText
+                            if (loadedText == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LoadingIndicator(modifier = Modifier.size(36.dp))
+                                }
+                            } else {
+                                SelectionContainer {
+                                    Text(
+                                        text = loadedText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

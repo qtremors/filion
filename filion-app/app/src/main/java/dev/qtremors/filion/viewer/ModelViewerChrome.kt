@@ -469,7 +469,36 @@ internal fun ModelViewerControlDrawer(
                         }
                         ExpressiveSwitch(
                             checked = state.autoRotate,
-                            onCheckedChange = { onStateChange(state.copy(autoRotate = it)) }
+                            onCheckedChange = null
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Switch) {
+                                onStateChange(state.copy(playAnimation = !state.playAnimation))
+                            }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.model_viewer_animation),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = stringResource(R.string.model_viewer_animation_description),
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        ExpressiveSwitch(
+                            checked = state.playAnimation,
+                            onCheckedChange = null
                         )
                     }
 

@@ -24,6 +24,7 @@ import dev.qtremors.filion.settings.ThemeMode
 fun FilionTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
+    hapticsEnabled: Boolean = true,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
@@ -45,8 +46,8 @@ fun FilionTheme(
                     surface = Color.Black,
                     surfaceVariant = Color(0xFF121212),
                     surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = Color(0xFF0A0A0A),
-                    surfaceContainer = Color(0xFF111111),
+                    surfaceContainerLow = Color.Black,
+                    surfaceContainer = Color.Black,
                     surfaceContainerHigh = Color(0xFF1A1A1A),
                     surfaceContainerHighest = Color(0xFF262626),
                     surfaceBright = Color(0xFF141414),
@@ -56,7 +57,13 @@ fun FilionTheme(
             }
             themeMode == ThemeMode.OLED -> OledColorScheme
             dynamicColorAvailable -> {
-                if (effectivelyDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (effectivelyDark) {
+                    val base = dynamicDarkColorScheme(context)
+                    base.copy(surfaceBright = base.surfaceContainerHigh)
+                } else {
+                    val base = dynamicLightColorScheme(context)
+                    base.copy(surfaceBright = base.surfaceContainerLowest)
+                }
             }
             effectivelyDark -> DarkColorScheme
             else -> LightColorScheme
@@ -95,7 +102,8 @@ fun FilionTheme(
     CompositionLocalProvider(
         LocalSpacing provides Spacing(),
         LocalSemanticColors provides semanticColors,
-        LocalReducedMotionEnabled provides reducedMotionEnabled
+        LocalReducedMotionEnabled provides reducedMotionEnabled,
+        LocalHapticsEnabled provides hapticsEnabled
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,

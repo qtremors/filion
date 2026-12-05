@@ -75,11 +75,11 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_oled">OLED</string>
-    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color">Dynamic Color</string>
     <string name="dynamic_color_description">Match colors from your Android wallpaper.</string>
     <string name="dynamic_color_unavailable">Available on Android 12 and newer.</string>
     <string name="scan_folders">Scan Folders</string>
-    <string name="add_folder">Add folder</string>
+    <string name="add_folder">Add Folder</string>
     <string name="remove_folder">Remove %1$s</string>
     <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover GLB models automatically.</string>
 
@@ -240,4 +240,31 @@
     <string name="model_viewer_next">Next model</string>
     <string name="model_viewer_position">%1$d / %2$d</string>
     <string name="scanning_models">Scanning folders…</string>
+    <string name="section_viewer">3D Viewer</string>
+    <string name="viewer_default_background">Default Background</string>
+    <string name="haptics_feedback">Haptics</string>
+    <string name="haptics_feedback_description">Subtle vibration feedback on taps and toggles.</string>
+    <string name="model_viewer_animation">Model Animation</string>
+    <string name="model_viewer_animation_description">Play built-in GLB animations</string>
+    <string name="model_detail_size">File Size</string>
+    <string name="model_detail_format">Format</string>
+    <string name="model_format_glb">GLB (Binary glTF)</string>
+    <string name="model_detail_location">Folder</string>
+    <string name="copy_path">Copy URI</string>
+    <string name="about_tagline">Offline 3D Model Viewer and Sketch Canvas</string>
+    <string name="section_project">Project</string>
+    <string name="copy_device_info">Copy device info</string>
+    <string name="device_android_version">Android %1$s (API %2$d)</string>
+    <string name="privacy_section_guarantees">Guarantees</string>
+    <string name="privacy_section_device">On This Device</string>
+    <string name="privacy_offline_title">Fully Offline</string>
+    <string name="privacy_offline_body">Filion does not declare internet permission. Nothing leaves your device.</string>
+    <string name="privacy_no_collection_title">No Data Collection</string>
+    <string name="privacy_no_collection_body">No accounts, telemetry, crash reports, or usage analytics.</string>
+    <string name="privacy_no_trackers_title">No Ads or Trackers</string>
+    <string name="privacy_no_trackers_body">Zero third-party ad SDKs or tracking libraries.</string>
+    <string name="privacy_files_title">Storage Access</string>
+    <string name="privacy_files_body">Reads only the models and folders you choose through Android\'s file picker.</string>
+    <string name="privacy_storage_title">Local Preferences</string>
+    <string name="privacy_storage_body">Theme, scan folders, recents, and canvas sessions stay in private app storage.</string>
 </resources>

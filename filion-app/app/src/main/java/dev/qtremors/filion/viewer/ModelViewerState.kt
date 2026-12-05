@@ -20,6 +20,7 @@ data class ModelViewerState(
     val activeControl: ModelViewerControl = ModelViewerControl.None,
     val autoRotate: Boolean = false,
     val autoRotateSpeed: Float = 15f,
+    val playAnimation: Boolean = true,
     val rotationX: Float = 0f,
     val rotationY: Float = 0f,
     val rotationZ: Float = 0f,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.content.edit
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.viewer.ModelViewerBackground
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,6 +12,8 @@ private const val PREFS_NAME = "filion_prefs"
 private const val KEY_FOLDERS = "scanned_folders"
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+private const val KEY_VIEWER_BACKGROUND = "viewer_default_background"
 private const val KEY_RECENT_MODELS = "recent_models"
 private const val KEY_CANVAS_HAPTICS = "canvas_haptics_level"
 private const val KEY_CANVAS_PIN_TOP_BAR = "canvas_pin_top_toolbar"
@@ -74,6 +77,34 @@ fun extractFolderDocId(uri: Uri): String {
     }.getOrNull() ?: uri.path.orEmpty()
 }
 
+/**
+ * Formats an Android SAF tree or file URI into a clean, human-readable storage path.
+ */
+fun formatReadableFolderPath(uri: Uri): String {
+    if (uri.scheme == "file") {
+        return uri.path?.trimEnd('/').orEmpty().ifBlank { uri.toString() }
+    }
+    val rawDocId = extractFolderDocId(uri).ifBlank { uri.lastPathSegment.orEmpty() }
+    if (rawDocId.isBlank()) return uri.toString()
+
+    val decoded = Uri.decode(rawDocId)
+    val colonIndex = decoded.indexOf(':')
+    if (colonIndex < 0) return decoded
+
+    val volume = decoded.substring(0, colonIndex)
+    val relativePath = decoded.substring(colonIndex + 1).trim('/')
+    val volumeLabel = when {
+        volume.equals("primary", ignoreCase = true) -> "Internal Storage"
+        volume.equals("home", ignoreCase = true) -> "Documents"
+        else -> volume
+    }
+    return if (relativePath.isBlank()) {
+        volumeLabel
+    } else {
+        "$volumeLabel / ${relativePath.replace("/", " / ")}"
+    }
+}
+
 fun isSameFolder(uri1: Uri, uri2: Uri): Boolean {
     if (uri1 == uri2) return true
     if (uri1.scheme != uri2.scheme || uri1.authority != uri2.authority) return false
@@ -131,6 +162,22 @@ class FilionPreferences(context: Context) {
         get() = preferences.getBoolean(KEY_DYNAMIC_COLOR, true)
         set(value) {
             preferences.edit { putBoolean(KEY_DYNAMIC_COLOR, value) }
+        }
+
+    var hapticsEnabled: Boolean
+        get() = preferences.getBoolean(KEY_HAPTICS_ENABLED, true)
+        set(value) {
+            preferences.edit { putBoolean(KEY_HAPTICS_ENABLED, value) }
+        }
+
+    var defaultViewerBackground: ModelViewerBackground
+        get() {
+            val stored = preferences.getString(KEY_VIEWER_BACKGROUND, null)
+            return ModelViewerBackground.entries.firstOrNull { it.name == stored }
+                ?: ModelViewerBackground.Theme
+        }
+        set(value) {
+            preferences.edit { putString(KEY_VIEWER_BACKGROUND, value.name) }
         }
 
     var canvasHapticsLevel: CanvasHapticsLevel

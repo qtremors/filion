@@ -5,6 +5,7 @@ enum class AppDestination {
     CANVAS,
     SETTINGS,
     ABOUT,
+    PRIVACY,
     LICENSES
 }
 

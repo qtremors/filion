@@ -80,6 +80,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import dev.qtremors.filion.about.AboutScreen
 import dev.qtremors.filion.about.LicensesScreen
+import dev.qtremors.filion.about.PrivacyScreen
 import dev.qtremors.filion.canvas.ui.CanvasScreen
 import dev.qtremors.filion.home.HomeScreen
 import dev.qtremors.filion.settings.FilionPreferences
@@ -165,6 +166,8 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
             var dynamicColor by remember { mutableStateOf(preferences.dynamicColor) }
+            var hapticsEnabled by remember { mutableStateOf(preferences.hapticsEnabled) }
+            var defaultViewerBackground by remember { mutableStateOf(preferences.defaultViewerBackground) }
             var canvasHapticsLevel by remember { mutableStateOf(preferences.canvasHapticsLevel) }
             var canvasPinTopToolbar by remember { mutableStateOf(preferences.canvasPinTopToolbar) }
             var canvasProgressiveBlur by remember { mutableStateOf(preferences.canvasProgressiveBlur) }
@@ -176,6 +179,7 @@ class MainActivity : ComponentActivity() {
             FilionTheme(
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
+                hapticsEnabled = hapticsEnabled,
                 darkTheme = systemDark
             ) {
                 var activeTarget by remember { mutableStateOf<ModelTarget?>(initialTarget) }
@@ -353,6 +357,7 @@ class MainActivity : ComponentActivity() {
                                         AppDestination.HOME -> 0
                                         AppDestination.SETTINGS -> 1
                                         AppDestination.ABOUT -> 2
+                                        AppDestination.PRIVACY -> 3
                                         AppDestination.LICENSES -> 3
                                         AppDestination.CANVAS -> 1
                                     }
@@ -424,6 +429,12 @@ class MainActivity : ComponentActivity() {
                                     title = screen.target.displayName,
                                     sizeBytes = screen.target.sizeBytes,
                                     mimeType = screen.target.mimeType,
+                                    folderName = screen.target.folderName,
+                                    defaultBackground = defaultViewerBackground,
+                                    onDefaultBackgroundChange = { bg ->
+                                        preferences.defaultViewerBackground = bg
+                                        defaultViewerBackground = bg
+                                    },
                                     onNavigateBack = { activeTarget = null },
                                     onShare = { shareTarget(screen.target) },
                                     onOpenWith = { openTargetWithChooser(screen.target) },
@@ -523,6 +534,8 @@ class MainActivity : ComponentActivity() {
                                     themeMode = themeMode,
                                     dynamicColor = dynamicColor,
                                     dynamicColorAvailable = dynamicColorAvailable,
+                                    hapticsEnabled = hapticsEnabled,
+                                    defaultViewerBackground = defaultViewerBackground,
                                     folders = savedFolderItems,
                                     canvasHapticsLevel = canvasHapticsLevel,
                                     canvasPinTopToolbar = canvasPinTopToolbar,
@@ -535,6 +548,14 @@ class MainActivity : ComponentActivity() {
                                     onDynamicColorChange = { enabled ->
                                         preferences.dynamicColor = enabled
                                         dynamicColor = enabled
+                                    },
+                                    onHapticsEnabledChange = { enabled ->
+                                        preferences.hapticsEnabled = enabled
+                                        hapticsEnabled = enabled
+                                    },
+                                    onDefaultViewerBackgroundChange = { bg ->
+                                        preferences.defaultViewerBackground = bg
+                                        defaultViewerBackground = bg
                                     },
                                     onCanvasHapticsLevelChange = { level ->
                                         preferences.canvasHapticsLevel = level
@@ -572,6 +593,12 @@ class MainActivity : ComponentActivity() {
                                     onOpenLicenses = {
                                         destinationStack = destinationStack.push(AppDestination.LICENSES)
                                     },
+                                    onOpenPrivacy = {
+                                        destinationStack = destinationStack.push(AppDestination.PRIVACY)
+                                    },
+                                    onNavigateBack = { destinationStack = destinationStack.pop() }
+                                )
+                                AppDestination.PRIVACY -> PrivacyScreen(
                                     onNavigateBack = { destinationStack = destinationStack.pop() }
                                 )
                                 AppDestination.LICENSES -> LicensesScreen(

@@ -1,10 +1,17 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.8
+> **Version:** 0.1.9
 > **Last Updated:** 2026-12-05
 
 ---
+
+## [0.1.9] - 2026-12-05
+
+- Refined Material 3 Expressive surface depth across Light, Dark, and pure-black OLED themes with deterministic pastel `IconBadge` circles on Home, Settings, About, Privacy, and Licenses.
+- Improved 3D Viewer initial framing (`scaleToUnits = 1.25f`), added a Model Animation playback toggle, persisted the Default Viewer Background setting, and replaced the info dialog with an expressive `ModelDetailsSheet`.
+- Formatted scan folder URIs into human-readable storage paths and added a global Haptics toggle in Settings.
+- Upgraded About with a branded hero header and copyable device info, added an in-app Privacy Policy screen, and reflowed Open Source Licenses text with one-line library roles.
 
 ## [0.1.8] - 2026-12-05
 

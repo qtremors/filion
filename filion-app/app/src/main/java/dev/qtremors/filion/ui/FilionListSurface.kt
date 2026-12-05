@@ -18,7 +18,7 @@ fun FilionListSurface(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceBright,
         shape = ExpressiveShapes.large
     ) {
         Column(

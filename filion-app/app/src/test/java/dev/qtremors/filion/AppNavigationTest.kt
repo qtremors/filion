@@ -11,6 +11,7 @@ class AppNavigationTest {
         stack = stack.push(AppDestination.SETTINGS)
         stack = stack.push(AppDestination.SETTINGS)
         stack = stack.push(AppDestination.ABOUT)
+        stack = stack.push(AppDestination.PRIVACY)
         stack = stack.push(AppDestination.LICENSES)
 
         assertEquals(
@@ -19,11 +20,14 @@ class AppNavigationTest {
                 AppDestination.CANVAS,
                 AppDestination.SETTINGS,
                 AppDestination.ABOUT,
+                AppDestination.PRIVACY,
                 AppDestination.LICENSES
             ),
             stack
         )
 
+        stack = stack.pop()
+        assertEquals(AppDestination.PRIVACY, stack.last())
         stack = stack.pop()
         assertEquals(AppDestination.ABOUT, stack.last())
         stack = stack.pop()

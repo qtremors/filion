@@ -114,6 +114,7 @@ import dev.qtremors.filion.ui.EmptyState
 import dev.qtremors.filion.ui.FilionFastScrollbar
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.LazyListScrollbarState
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
@@ -628,7 +629,7 @@ fun HomeScreen(
                                             Card(
                                                 shape = RoundedCornerShape(18.dp),
                                                 colors = CardDefaults.cardColors(
-                                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                                    containerColor = MaterialTheme.colorScheme.surfaceBright
                                                 ),
                                                 modifier = Modifier
                                                     .width(180.dp)
@@ -637,20 +638,13 @@ fun HomeScreen(
                                                 Column(
                                                     modifier = Modifier.padding(14.dp)
                                                 ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                                        modifier = Modifier.size(40.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.ViewInAr,
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                modifier = Modifier.size(22.dp)
-                                                            )
-                                                        }
-                                                    }
+                                                    IconBadge(
+                                                        icon = Icons.Default.ViewInAr,
+                                                        key = recent.displayName,
+                                                        size = 40.dp,
+                                                        iconSize = 22.dp,
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
                                                     Spacer(modifier = Modifier.height(10.dp))
                                                     Text(
                                                         text = recent.displayName,
@@ -864,27 +858,29 @@ fun HomeScreen(
                                 },
                                 shapes = expressiveSegmentedShapes(index = index, count = displayedModels.size),
                                 leadingContent = {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isLastViewed) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        },
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.ViewInAr,
-                                                contentDescription = null,
-                                                tint = if (isLastViewed) {
-                                                    MaterialTheme.colorScheme.onPrimary
-                                                } else {
-                                                    MaterialTheme.colorScheme.primary
-                                                },
-                                                modifier = Modifier.size(24.dp)
-                                            )
+                                    if (isLastViewed) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ViewInAr,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
                                         }
+                                    } else {
+                                        IconBadge(
+                                            icon = Icons.Default.ViewInAr,
+                                            key = model.displayName,
+                                            size = 44.dp,
+                                            iconSize = 24.dp,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
                                     }
                                 },
                                 content = {
@@ -921,7 +917,7 @@ fun HomeScreen(
                                     containerColor = if (isLastViewed) {
                                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
+                                        MaterialTheme.colorScheme.surfaceBright
                                     }
                                 )
                             )
