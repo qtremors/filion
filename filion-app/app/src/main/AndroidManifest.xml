@@ -25,7 +25,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Intent filter for viewing model/gltf-binary mime-type -->
+            <!-- Intent filter for viewing GLB and STL mime-types -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -33,9 +33,11 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="model/gltf-binary" />
+                <data android:mimeType="model/stl" />
+                <data android:mimeType="application/sla" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb extension fallback (when mime-type is present but generic, e.g. application/octet-stream) -->
+            <!-- Intent filter for viewing .glb and .stl extension fallback (generic mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,9 +50,13 @@
                 <data android:pathPattern=".*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathPattern=".*\\.stl" />
+                <data android:pathPattern=".*\\..*\\.stl" />
+                <data android:pathPattern=".*\\..*\\..*\\.stl" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.stl" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb extension fallback (when mime-type is missing) -->
+            <!-- Intent filter for viewing .glb and .stl extension fallback (missing mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -62,6 +68,10 @@
                 <data android:pathPattern=".*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathPattern=".*\\.stl" />
+                <data android:pathPattern=".*\\..*\\.stl" />
+                <data android:pathPattern=".*\\..*\\..*\\.stl" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.stl" />
             </intent-filter>
         </activity>
 

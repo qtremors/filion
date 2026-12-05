@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Folder
@@ -42,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -63,6 +66,9 @@ import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 import dev.qtremors.filion.settings.formatReadableFolderPath
 import dev.qtremors.filion.theme.expressiveSegmentedShapes
+import dev.qtremors.filion.viewer.ModelAssetStats
+import dev.qtremors.filion.viewer.ModelThumbnail
+import dev.qtremors.filion.viewer.isStlModel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -71,28 +77,34 @@ fun ViewerStatusCard(
     detail: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        tonalElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(24.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.72f))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LoadingIndicator(
-            color = Color.White,
-            modifier = Modifier.size(44.dp)
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = detail,
-            color = Color.White.copy(alpha = 0.7f),
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center
-        )
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            LoadingIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -103,41 +115,44 @@ fun ViewerErrorCard(
     onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        tonalElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(24.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.72f))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = message,
-            color = Color.White,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            OutlinedButton(
-                onClick = onNavigateBack,
-                shapes = ButtonDefaults.shapes(),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.back), color = Color.White)
-            }
-            Button(
-                onClick = onOpenWith,
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.image_gallery_open_with))
+                OutlinedButton(
+                    onClick = onNavigateBack,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.back))
+                }
+                Button(
+                    onClick = onOpenWith,
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.image_gallery_open_with))
+                }
             }
         }
     }
@@ -150,6 +165,8 @@ fun ModelDetailsSheet(
     sizeBytes: Long,
     mimeType: String?,
     folderName: String = "",
+    canonicalKey: String = reference,
+    assetStats: ModelAssetStats? = null,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: (() -> Unit)? = null,
@@ -190,9 +207,9 @@ fun ModelDetailsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                IconBadge(
-                    icon = Icons.Default.ViewInAr,
-                    key = displayName,
+                ModelThumbnail(
+                    canonicalKey = canonicalKey,
+                    displayName = displayName,
                     size = 48.dp,
                     iconSize = 24.dp
                 )
@@ -226,7 +243,13 @@ fun ModelDetailsSheet(
 
             // Metadata group
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                val metaCount = if (sizeBytes > 0L) 3 else 2
+                val hasGeometry = assetStats != null && (assetStats.meshCount > 0 || (assetStats.triangleCount ?: 0) > 0)
+                val hasAnimations = assetStats != null && assetStats.animationNames.isNotEmpty()
+                val metaCount = (if (sizeBytes > 0L) 1 else 0) +
+                    1 + // format
+                    (if (hasGeometry) 1 else 0) +
+                    (if (hasAnimations) 1 else 0) +
+                    1 // location
                 var metaIdx = 0
 
                 if (sizeBytes > 0L) {
@@ -238,29 +261,65 @@ fun ModelDetailsSheet(
                         },
                         content = { Text(stringResource(R.string.model_detail_size)) },
                         supportingContent = { Text(formatViewerFileSize(sizeBytes)) },
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceBright
-                        )
+                        colors = filionSegmentedColors()
                     )
                 }
 
-                    val formatLabel = when (mimeType?.lowercase()) {
-                        null, "", "application/octet-stream", "model/gltf-binary" ->
-                            stringResource(R.string.model_format_glb)
-                        else -> mimeType
+                val formatLabel = when {
+                    isStlModel(displayName, mimeType) -> stringResource(R.string.model_format_stl)
+                    mimeType.isNullOrBlank() ||
+                        mimeType.equals("application/octet-stream", ignoreCase = true) ||
+                        mimeType.equals("model/gltf-binary", ignoreCase = true) ->
+                        stringResource(R.string.model_format_glb)
+                    else -> mimeType
+                }
+                SegmentedListItem(
+                    onClick = {},
+                    shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                    leadingContent = {
+                        IconBadge(icon = Icons.AutoMirrored.Filled.InsertDriveFile, key = "format")
+                    },
+                    content = { Text(stringResource(R.string.model_detail_format)) },
+                    supportingContent = { Text(formatLabel) },
+                    colors = filionSegmentedColors()
+                )
+
+                if (hasGeometry && assetStats != null) {
+                    val geoSummary = if (assetStats.triangleCount != null) {
+                        stringResource(R.string.model_detail_stats_stl, assetStats.triangleCount)
+                    } else {
+                        stringResource(R.string.model_detail_stats_glb, assetStats.meshCount, assetStats.materialCount)
                     }
                     SegmentedListItem(
                         onClick = {},
                         shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
                         leadingContent = {
-                            IconBadge(icon = Icons.AutoMirrored.Filled.InsertDriveFile, key = "format")
+                            IconBadge(icon = Icons.Default.Category, key = "geometry")
                         },
-                        content = { Text(stringResource(R.string.model_detail_format)) },
-                        supportingContent = { Text(formatLabel) },
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceBright
-                        )
+                        content = { Text(stringResource(R.string.model_detail_geometry)) },
+                        supportingContent = { Text(geoSummary) },
+                        colors = filionSegmentedColors()
                     )
+                }
+
+                if (hasAnimations && assetStats != null) {
+                    SegmentedListItem(
+                        onClick = {},
+                        shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                        leadingContent = {
+                            IconBadge(icon = Icons.Default.Animation, key = "animations")
+                        },
+                        content = { Text(stringResource(R.string.model_detail_animations)) },
+                        supportingContent = {
+                            Text(
+                                text = assetStats.animationNames.joinToString(", "),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = filionSegmentedColors()
+                    )
+                }
 
                 SegmentedListItem(
                     onClick = {
@@ -343,9 +402,7 @@ fun ModelDetailsSheet(
                         shapes = expressiveSegmentedShapes(index = actionIdx, count = actionCount),
                         leadingContent = { IconBadge(icon = Icons.Default.Draw, key = "canvas") },
                         content = { Text(stringResource(R.string.model_viewer_open_canvas)) },
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceBright
-                        )
+                        colors = filionSegmentedColors()
                     )
                 }
             }

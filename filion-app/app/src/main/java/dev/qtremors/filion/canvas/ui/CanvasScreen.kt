@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
@@ -65,6 +66,7 @@ import dev.qtremors.filion.canvas.persistence.CanvasPersistence
 import dev.qtremors.filion.canvas.state.CanvasPanelType
 import dev.qtremors.filion.canvas.state.CanvasState
 import dev.qtremors.filion.settings.CanvasHapticsLevel
+import dev.qtremors.filion.theme.LocalHapticsEnabled
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.showFilionToast
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +77,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CanvasScreen(
     onNavigateBack: () -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isOledTheme: Boolean = false,
+    pendingUnderlayBitmap: Bitmap? = null,
+    onPendingUnderlayConsumed: () -> Unit = {},
     hapticsLevel: CanvasHapticsLevel = CanvasHapticsLevel.FULL,
     onHapticsLevelChange: (CanvasHapticsLevel) -> Unit = {},
     pinTopToolbar: Boolean = true,
@@ -88,8 +94,9 @@ fun CanvasScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val isDark = isSystemInDarkTheme()
-    val initialColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF1E293B)
+    val globalHapticsEnabled = LocalHapticsEnabled.current
+    val effectiveHapticsLevel = if (globalHapticsEnabled) hapticsLevel else CanvasHapticsLevel.OFF
+    val initialColor = if (isDarkTheme) Color(0xFFEDEDF0) else Color(0xFF1E293B)
     val state = remember { CanvasState(initialColor = initialColor) }
 
     var pendingTextPosition by remember { mutableStateOf<Offset?>(null) }
@@ -114,11 +121,34 @@ fun CanvasScreen(
         }
     }
 
-    // Auto-restore persisted state on launch
+    // Auto-restore persisted state on launch, then apply any pending 3D Viewer snapshot underlay
     LaunchedEffect(Unit) {
         val snapshot = CanvasPersistence.load(context)
         if (snapshot != null) {
             state.loadSnapshot(snapshot)
+        }
+        val incoming = pendingUnderlayBitmap
+        if (incoming != null) {
+            state.setUnderlay(
+                CanvasUnderlayImage(
+                    bitmap = incoming,
+                    alpha = 0.85f
+                )
+            )
+            onPendingUnderlayConsumed()
+        }
+    }
+
+    LaunchedEffect(pendingUnderlayBitmap) {
+        val incoming = pendingUnderlayBitmap
+        if (incoming != null) {
+            state.setUnderlay(
+                CanvasUnderlayImage(
+                    bitmap = incoming,
+                    alpha = 0.85f
+                )
+            )
+            onPendingUnderlayConsumed()
         }
     }
 
@@ -218,8 +248,12 @@ fun CanvasScreen(
         }
     }
 
-    val effectivelyDark = if (state.isToneInverted) !isDark else isDark
-    val surfaceColor = if (effectivelyDark) Color(0xFF121214) else Color(0xFFFAFAFA)
+    val effectivelyDark = if (state.isToneInverted) !isDarkTheme else isDarkTheme
+    val surfaceColor = when {
+        effectivelyDark && isOledTheme -> Color.Black
+        effectivelyDark -> Color(0xFF121214)
+        else -> Color(0xFFFAFAFA)
+    }
     val patternColor = if (effectivelyDark) {
         Color.White.copy(alpha = 0.22f)
     } else {
@@ -250,7 +284,7 @@ fun CanvasScreen(
                 state = state,
                 surfaceColor = surfaceColor,
                 patternColor = patternColor,
-                hapticsLevel = hapticsLevel,
+                hapticsLevel = effectiveHapticsLevel,
                 stylusOnlyMode = stylusOnlyMode,
                 onTapEmptyForText = { worldPoint ->
                     pendingTextPosition = worldPoint
@@ -310,7 +344,7 @@ fun CanvasScreen(
                 onToggleMenu = {
                     state.isTopMenuOpen = !state.isTopMenuOpen
                 },
-                hapticsLevel = hapticsLevel,
+                hapticsLevel = effectiveHapticsLevel,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
@@ -433,7 +467,7 @@ fun CanvasScreen(
                 )
 
                 CanvasSettingsPanel(
-                    hapticsLevel = hapticsLevel,
+                    hapticsLevel = effectiveHapticsLevel,
                     onHapticsLevelChange = onHapticsLevelChange,
                     pinTopToolbar = pinTopToolbar,
                     onPinTopToolbarChange = onPinTopToolbarChange,

@@ -2,6 +2,7 @@ package dev.qtremors.filion.viewer
 
 import android.app.Activity
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -32,19 +36,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.qtremors.filion.ModelTarget
 import dev.qtremors.filion.R
+import dev.qtremors.filion.canvas.drawing.CanvasExportHelper
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ModelDetailsSheet
 import dev.qtremors.filion.ui.ViewerErrorCard
 import dev.qtremors.filion.ui.ViewerStatusCard
+import dev.qtremors.filion.ui.showFilionToast
 import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.model.ModelInstance
-import io.github.sceneview.node.ModelNode
 import io.github.sceneview.node.Node
 import io.github.sceneview.rememberCameraManipulator
+import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberEnvironment
 import io.github.sceneview.rememberEnvironmentLoader
@@ -53,7 +59,9 @@ import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun ModelViewerScreen(
@@ -62,12 +70,14 @@ fun ModelViewerScreen(
     sizeBytes: Long,
     mimeType: String?,
     folderName: String = "",
+    canonicalKey: String = reference,
     defaultBackground: ModelViewerBackground = ModelViewerBackground.Theme,
     onDefaultBackgroundChange: (ModelViewerBackground) -> Unit = {},
     onNavigateBack: () -> Unit,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: () -> Unit = {},
+    onSketchSnapshot: ((Bitmap) -> Unit)? = null,
     positionLabel: String? = null,
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
@@ -86,9 +96,16 @@ fun ModelViewerScreen(
     }
     var playlistVisible by remember { mutableStateOf(false) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
+    var cameraResetTick by remember(reference) { mutableIntStateOf(0) }
 
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
+    val formatBadge = remember(title, mimeType) { modelFormatBadge(title, mimeType) }
+    val isStl = remember(title, mimeType) { isStlModel(title, mimeType) }
 
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -134,8 +151,19 @@ fun ModelViewerScreen(
     val fillLightNode = rememberFillLightNode(engine) {
         intensity = FILL_LIGHT_INTENSITY * animatedLightBrightness
     }
-    val cameraManipulator = rememberCameraManipulator()
+    val cameraNode = rememberCameraNode(engine) {
+        position = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)
+    }
+    val cameraManipulator = key(reference, cameraResetTick) {
+        rememberCameraManipulator(
+            orbitHomePosition = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z),
+            targetPosition = Position(0f, 0f, 0f)
+        )
+    }
+
     var modelInstance by remember(reference) { mutableStateOf<ModelInstance?>(null) }
+    var assetStats by remember(reference) { mutableStateOf<ModelAssetStats?>(null) }
+
     val modelViewerError = stringResource(R.string.model_viewer_error)
     val backgroundColor = when (viewerState.backgroundMode) {
         ModelViewerBackground.Theme -> MaterialTheme.colorScheme.surface
@@ -147,8 +175,6 @@ fun ModelViewerScreen(
         environment.indirectLight?.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
     }
 
-    val context = LocalContext.current
-    val resources = LocalResources.current
     val activity = remember(context) {
         generateSequence(context) { if (it is ContextWrapper) it.baseContext else null }
             .filterIsInstance<Activity>()
@@ -168,36 +194,31 @@ fun ModelViewerScreen(
             }
         }
         onDispose {
-            val disposeWindow = activity?.window
-            if (disposeWindow != null) {
-                val insetsController = WindowCompat.getInsetsController(disposeWindow, disposeWindow.decorView)
-                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            activity?.window?.let {
+                WindowCompat.getInsetsController(it, it.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
 
-    val resetView = remember(reference) {
-        {
-            autoRotationAngle = 0f
-            viewerState = viewerState.copy(
-                zoomScale = 1f,
-                rotationX = 0f,
-                rotationY = 0f,
-                rotationZ = 0f,
-                panX = 0f,
-                panY = 0f
-            )
-        }
+    val resetView = {
+        autoRotationAngle = 0f
+        cameraResetTick += 1
+        viewerState = viewerState.copy(
+            zoomScale = 1f,
+            rotationX = 0f,
+            rotationY = 0f,
+            rotationZ = 0f,
+            panX = 0f,
+            panY = 0f,
+            activeControl = ModelViewerControl.None
+        )
     }
 
     BackHandler {
         when {
-            playlistVisible -> {
-                playlistVisible = false
-            }
-            viewerState.infoVisible -> {
-                viewerState = viewerState.copy(infoVisible = false)
-            }
+            playlistVisible -> playlistVisible = false
+            viewerState.infoVisible -> viewerState = viewerState.copy(infoVisible = false)
             viewerState.activeControl != ModelViewerControl.None -> {
                 viewerState = viewerState.copy(activeControl = ModelViewerControl.None)
             }
@@ -205,11 +226,20 @@ fun ModelViewerScreen(
         }
     }
 
-    LaunchedEffect(reference, modelLoader) {
-        viewerState = viewerState.copy(loading = true, errorMessage = null)
+    LaunchedEffect(reference, isStl, modelLoader) {
+        viewerState = viewerState.copy(loading = true, errorMessage = null, activeAnimationIndex = 0)
         modelInstance = null
+        assetStats = null
         try {
-            modelInstance = loadSceneViewModelInstance(context, modelLoader, reference)
+            if (isStl) {
+                val (loaded, parsed) = loadStlModelInstance(context, modelLoader, reference)
+                modelInstance = loaded
+                assetStats = extractStlAssetStats(parsed)
+            } else {
+                val loaded = loadSceneViewModelInstance(context, modelLoader, reference)
+                modelInstance = loaded
+                assetStats = extractGlbAssetStats(loaded)
+            }
             viewerState = viewerState.copy(loading = false)
         } catch (error: CancellationException) {
             throw error
@@ -226,6 +256,56 @@ fun ModelViewerScreen(
         }
     }
 
+    // Capture a real 3D render thumbnail once the first rendered frame settles
+    LaunchedEffect(reference, canonicalKey, viewerState.loading, viewerState.errorMessage) {
+        if (!viewerState.loading && viewerState.errorMessage == null && modelInstance != null) {
+            delay(450L)
+            val textureView = findTextureView(view.rootView)
+            val rawBitmap = runCatching { textureView?.bitmap }.getOrNull()
+            if (rawBitmap != null) {
+                try {
+                    ModelThumbnailCache.saveFromTextureBitmap(context, canonicalKey, rawBitmap)
+                } finally {
+                    rawBitmap.recycle()
+                }
+            }
+        }
+    }
+
+    val captureCurrentRender: () -> Bitmap? = {
+        val textureView = findTextureView(view.rootView)
+        runCatching { textureView?.bitmap }.getOrNull()
+    }
+
+    val saveRenderSnapshot: () -> Unit = {
+        val snapshot = captureCurrentRender()
+        if (snapshot == null) {
+            context.showFilionToast(resources.getString(R.string.model_viewer_snapshot_failed))
+        } else {
+            scope.launch {
+                val base = title.substringBeforeLast('.').ifBlank { "Model" }
+                val result = CanvasExportHelper.saveToGallery(context, snapshot, baseName = "Render_$base")
+                snapshot.recycle()
+                if (result.isSuccess) {
+                    context.showFilionToast(resources.getString(R.string.model_viewer_snapshot_saved))
+                } else {
+                    context.showFilionToast(resources.getString(R.string.model_viewer_snapshot_failed))
+                }
+            }
+        }
+    }
+
+    val sketchCurrentView: (() -> Unit)? = if (onSketchSnapshot != null) {
+        {
+            val snapshot = captureCurrentRender()
+            if (snapshot == null) {
+                context.showFilionToast(resources.getString(R.string.model_viewer_snapshot_failed))
+            } else {
+                onSketchSnapshot(snapshot)
+            }
+        }
+    } else null
+
     Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor) {
         Box(modifier = Modifier.fillMaxSize()) {
             SceneView(
@@ -233,34 +313,43 @@ fun ModelViewerScreen(
                 surfaceType = SurfaceType.TextureSurface,
                 engine = engine,
                 modelLoader = modelLoader,
+                cameraNode = cameraNode,
                 cameraManipulator = cameraManipulator,
                 isOpaque = false,
                 environment = environment,
                 mainLightNode = mainLightNode,
                 fillLightNode = fillLightNode,
-                autoFitContent = true,
+                autoFitContent = false,
                 onGestureListener = rememberOnGestureListener(
                     onSingleTapConfirmed = { _, _ ->
-                        viewerState = if (viewerState.activeControl != ModelViewerControl.None) {
-                            viewerState.copy(activeControl = ModelViewerControl.None)
-                        } else {
-                            viewerState.copy(uiVisible = !viewerState.uiVisible)
-                        }
+                        viewerState = viewerState.copy(
+                            uiVisible = !viewerState.uiVisible,
+                            activeControl = ModelViewerControl.None
+                        )
                     },
                     onDoubleTap = { _, _ ->
                         resetView()
                     }
                 )
             ) {
-                modelInstance?.let { instance ->
+                val currentGlb = modelInstance
+                val selectedAnimationName = assetStats?.animationNames
+                    ?.getOrNull(viewerState.activeAnimationIndex)
+                if (currentGlb != null) {
                     Node(
-                        rotation = Rotation(0f, autoRotationAngle, 0f),
-                        scale = Scale(animatedZoomScale)
+                        scale = Scale(animatedZoomScale),
+                        rotation = Rotation(
+                            x = viewerState.rotationX,
+                            y = viewerState.rotationY + autoRotationAngle,
+                            z = viewerState.rotationZ
+                        ),
+                        position = Position(x = viewerState.panX, y = viewerState.panY, z = 0f)
                     ) {
                         ModelNode(
-                            modelInstance = instance,
+                            modelInstance = currentGlb,
                             autoAnimate = viewerState.playAnimation,
-                            scaleToUnits = 1.25f,
+                            animationName = selectedAnimationName,
+                            scaleToUnits = 1.0f,
                             centerOrigin = Position(0f, 0f, 0f)
                         )
                     }
@@ -287,6 +376,7 @@ fun ModelViewerScreen(
             ModelViewerTopOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 title = title.ifBlank { reference.substringAfterLast('/') },
+                formatBadge = formatBadge,
                 positionLabel = positionLabel,
                 isFavorite = isFavorite,
                 onToggleFavorite = onToggleFavorite,
@@ -306,6 +396,7 @@ fun ModelViewerScreen(
             ModelViewerBottomOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 state = viewerState,
+                animationNames = assetStats?.animationNames.orEmpty(),
                 onStateChange = { updated ->
                     if (updated.backgroundMode != viewerState.backgroundMode) {
                         onDefaultBackgroundChange(updated.backgroundMode)
@@ -313,6 +404,8 @@ fun ModelViewerScreen(
                     viewerState = updated
                 },
                 onResetView = resetView,
+                onSaveSnapshot = if (!viewerState.loading && viewerState.errorMessage == null) saveRenderSnapshot else null,
+                onSketchView = if (!viewerState.loading && viewerState.errorMessage == null) sketchCurrentView else null,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
                 onOpenCanvas = onOpenCanvas,
@@ -336,6 +429,8 @@ fun ModelViewerScreen(
                     sizeBytes = sizeBytes,
                     mimeType = mimeType,
                     folderName = folderName,
+                    canonicalKey = canonicalKey,
+                    assetStats = assetStats,
                     onShare = onShare,
                     onOpenWith = onOpenWith,
                     onOpenCanvas = onOpenCanvas,
@@ -349,3 +444,5 @@ fun ModelViewerScreen(
 private const val MAIN_LIGHT_INTENSITY = 10_000f
 private const val FILL_LIGHT_INTENSITY = 3_000f
 private const val MAX_FRAME_DELTA_SECONDS = 0.05f
+private const val CAMERA_HOME_Y = 0.22f
+private const val CAMERA_HOME_Z = 2.5f

@@ -33,7 +33,7 @@
 
     <!-- Home screen strings -->
     <string name="open_model">Open 3D Model</string>
-    <string name="open_model_description">Browse the system picker for any GLB model</string>
+    <string name="open_model_description">Browse the system picker for any GLB or STL model</string>
     <string name="refresh_models">Refresh models</string>
     <string name="open_settings">Open settings</string>
     <string name="section_folders">Folders</string>
@@ -43,15 +43,15 @@
     <string name="clear_recents">Clear</string>
     <string name="models_in_folder">Models in %1$s</string>
     <string name="no_models_in_folder">No models in this folder</string>
-    <string name="no_models_in_folder_description">Ensure .glb files are located in this folder and pull to refresh.</string>
+    <string name="no_models_in_folder_description">Ensure .glb or .stl files are located in this folder and pull to refresh.</string>
     <string name="show_all">Show all</string>
     <string name="models_discovered">Models Discovered</string>
     <string name="models_discovered_count">%1$d Models Discovered</string>
-    <string name="no_models_found">No GLB models found</string>
-    <string name="no_models_description">Add a scan folder or open a model directly.</string>
+    <string name="no_models_found">No 3D models found</string>
+    <string name="no_models_description">Add a scan folder or open a GLB or STL model directly.</string>
     <string name="add_scan_folder">Add Scan Folder</string>
     <string name="search_models">Search models</string>
-    <string name="search_placeholder">Search GLB models…</string>
+    <string name="search_placeholder">Search 3D models…</string>
     <string name="clear_search">Clear search</string>
     <string name="no_search_results">No matching models</string>
     <string name="no_search_results_description">Try searching for a different keyword or file name.</string>
@@ -81,7 +81,7 @@
     <string name="scan_folders">Scan Folders</string>
     <string name="add_folder">Add Folder</string>
     <string name="remove_folder">Remove %1$s</string>
-    <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover GLB models automatically.</string>
+    <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover GLB and STL models automatically.</string>
 
     <!-- About -->
     <string name="about_title">About</string>
@@ -235,7 +235,7 @@
     <string name="sort_size_desc">Largest First</string>
     <string name="sort_size_asc">Smallest First</string>
     <string name="scroll_to_top">Scroll to top</string>
-    <string name="only_glb_supported">Only .glb 3D models are supported</string>
+    <string name="only_glb_supported">Only .glb and .stl 3D models are supported</string>
     <string name="model_viewer_previous">Previous model</string>
     <string name="model_viewer_next">Next model</string>
     <string name="model_viewer_position">%1$d / %2$d</string>
@@ -295,4 +295,14 @@
     <string name="canvas_color_hue">Hue</string>
     <string name="canvas_color_saturation">Saturation</string>
     <string name="canvas_color_lightness">Lightness</string>
+    <string name="model_format_stl">STL (3D Mesh)</string>
+    <string name="model_viewer_snapshot">Save Render</string>
+    <string name="model_viewer_snapshot_saved">Render saved to Pictures/Filion</string>
+    <string name="model_viewer_snapshot_failed">Could not capture 3D render</string>
+    <string name="model_viewer_sketch_view">Sketch on View</string>
+    <string name="model_detail_geometry">Geometry</string>
+    <string name="model_detail_stats_glb">%1$d meshes • %2$d materials</string>
+    <string name="model_detail_stats_stl">%1$d triangles</string>
+    <string name="model_detail_animations">Animations</string>
+    <string name="model_viewer_animation_clip">Animation Clip</string>
 </resources>

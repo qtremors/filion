@@ -13,9 +13,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun expressiveSegmentedShapes(index: Int, count: Int): ListItemShapes {
     val shape = when {
-        count <= 1 -> RoundedCornerShape(28.dp)
-        index == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-        index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
+        count <= 1 -> RoundedCornerShape(20.dp)
+        index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+        index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
         else -> RoundedCornerShape(4.dp)
     }
     return ListItemDefaults.shapes(
@@ -28,10 +28,10 @@ val FieldShape = RoundedCornerShape(16.dp)
 
 val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 val Shapes.menuGroupFirst: Shape

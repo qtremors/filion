@@ -1,10 +1,20 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.0
-> **Last Updated:** 2026-12-05
+> **Version:** 0.2.1
+> **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.1] - 2026-12-06
+
+- Unified top app bar colors (`surfaceContainer` at rest, `surfaceContainerHigh` on scroll), primary-tinted section headers, expressive typography scale, circular icon badges, and `20.dp` card/group corner radii across every screen.
+- Kept checked toggle rows in Settings on calm uniform `surfaceBright` containers and eliminated the cold-launch Home folder scroll shift.
+- Re-skinned 3D Viewer chrome, control drawers, status cards, and error cards onto Material 3 theme tokens and switched to fixed home camera framing (`z = 2.5`) so models sit cleanly between top and bottom chrome.
+- Replaced the bulky Home `Open 3D Model` banner card with a shrinking `ExtendedFloatingActionButton` and wired Filion's `ThemeMode` (Light, Dark, pure-black OLED) and global `Haptics` preference into Canvas.
+- Added cached real 3D model render thumbnails across Home list rows, 2-column Grid cards, Recently Opened, `ModelPlaylistSheet`, and `ModelDetailsSheet`.
+- Added 3D Render Snapshot (`Save Render` to `Pictures/Filion`) and `Sketch on View` to send the current 3D angle directly into Canvas as a reference underlay.
+- Added Filament geometry, material, and animation stats in `ModelDetailsSheet`, an in-viewer Animation Clip picker for animated GLB models, and native binary/ASCII `.stl` scanning and 3D rendering.
 
 ## [0.2.0] - 2026-12-05
 

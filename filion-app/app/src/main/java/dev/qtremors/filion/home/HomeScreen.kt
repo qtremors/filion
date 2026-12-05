@@ -64,6 +64,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -126,8 +127,10 @@ import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.LazyListScrollbarState
 import dev.qtremors.filion.ui.ModelDetailsSheet
+import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
+import dev.qtremors.filion.viewer.ModelThumbnail
 import kotlinx.coroutines.launch
 
 internal fun filterAndSortModels(
@@ -250,7 +253,6 @@ fun HomeScreen(
     val headerItemCount = remember(isSearchActive, folders, localModels, recentModels, showHeader) {
         var count = 0
         if (!isSearchActive) {
-            count += 1 // hero_action_card
             if (folders.isNotEmpty() || localModels.isNotEmpty()) count += 1 // folders_section
             if (recentModels.isNotEmpty()) count += 1 // recently_opened_section
         }
@@ -356,6 +358,7 @@ fun HomeScreen(
                                 .focusRequester(focusRequester)
                         )
                     },
+                    colors = filionTopAppBarColors(),
                     navigationIcon = {
                         IconButton(
                             onClick = {
@@ -382,6 +385,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     },
+                    colors = filionTopAppBarColors(),
                     scrollBehavior = scrollBehavior,
                     actions = {
                         if (localModels.isNotEmpty()) {
@@ -459,69 +463,12 @@ fun HomeScreen(
                         .fillMaxSize()
                         .padding(horizontal = MaterialTheme.spacing.screenGutter),
                     contentPadding = PaddingValues(
-                        top = MaterialTheme.spacing.medium,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 72.dp
+                        top = MaterialTheme.spacing.small,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                 ) {
-                    // Hero Action Card (only visible when not actively searching)
                     if (!isSearchActive) {
-                        item(key = "hero_action_card") {
-                            Card(
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp)
-                                    .bounceClickable(onClick = onSelectFile)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(20.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(52.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.FolderOpen,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(28.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.open_model),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = stringResource(R.string.open_model_description),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-
                         // Horizontal Folders Row
                         if (folders.isNotEmpty() || localModels.isNotEmpty()) {
                             item(key = "folders_section") {
@@ -715,7 +662,7 @@ fun HomeScreen(
                                         items(recentModels, key = { "recent_${it.canonicalKey}" }) { recent ->
                                             val isFav = recent.canonicalKey in favoriteModelKeys
                                             Card(
-                                                shape = RoundedCornerShape(18.dp),
+                                                shape = RoundedCornerShape(20.dp),
                                                 colors = CardDefaults.cardColors(
                                                     containerColor = MaterialTheme.colorScheme.surfaceBright
                                                 ),
@@ -736,12 +683,11 @@ fun HomeScreen(
                                                         verticalAlignment = Alignment.Top,
                                                         horizontalArrangement = Arrangement.SpaceBetween
                                                     ) {
-                                                        IconBadge(
-                                                            icon = Icons.Default.ViewInAr,
-                                                            key = recent.displayName,
+                                                        ModelThumbnail(
+                                                            canonicalKey = recent.canonicalKey,
+                                                            displayName = recent.displayName,
                                                             size = 40.dp,
-                                                            iconSize = 22.dp,
-                                                            shape = RoundedCornerShape(12.dp)
+                                                            iconSize = 20.dp
                                                         )
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             if (isFav) {
@@ -1053,30 +999,13 @@ fun HomeScreen(
                                 },
                                 shapes = expressiveSegmentedShapes(index = index, count = displayedModels.size),
                                 leadingContent = {
-                                    if (isLastViewed) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(44.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ViewInAr,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        IconBadge(
-                                            icon = Icons.Default.ViewInAr,
-                                            key = model.displayName,
-                                            size = 44.dp,
-                                            iconSize = 24.dp,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                    }
+                                    ModelThumbnail(
+                                        canonicalKey = model.canonicalKey,
+                                        displayName = model.displayName,
+                                        size = 42.dp,
+                                        iconSize = 22.dp,
+                                        highlighted = isLastViewed
+                                    )
                                 },
                                 content = {
                                     Row(
@@ -1144,31 +1073,56 @@ fun HomeScreen(
                 )
             }
 
-            AnimatedVisibility(
-                visible = showScrollToTop,
-                enter = scaleIn(animationSpec = FilionMotion.spatialSpring()) + fadeIn(FilionMotion.rememberTween(160)),
-                exit = scaleOut(animationSpec = FilionMotion.spatialSpring()) + fadeOut(FilionMotion.rememberTween(140)),
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(
-                        end = 24.dp,
+                        end = 16.dp,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                     )
             ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        haptics.tap()
-                        scope.launch {
-                            listState.animateScrollToItem(0)
-                        }
-                    },
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                AnimatedVisibility(
+                    visible = showScrollToTop,
+                    enter = scaleIn(animationSpec = FilionMotion.spatialSpring()) + fadeIn(FilionMotion.rememberTween(160)),
+                    exit = scaleOut(animationSpec = FilionMotion.spatialSpring()) + fadeOut(FilionMotion.rememberTween(140))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.scroll_to_top)
+                    SmallFloatingActionButton(
+                        onClick = {
+                            haptics.tap()
+                            scope.launch {
+                                listState.animateScrollToItem(0)
+                            }
+                        },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.scroll_to_top)
+                        )
+                    }
+                }
+
+                if (!isSearchActive) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            haptics.tap()
+                            onSelectFile()
+                        },
+                        expanded = !showScrollToTop,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = stringResource(R.string.open_model)
+                            )
+                        },
+                        text = { Text(stringResource(R.string.open_model)) },
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -1183,6 +1137,7 @@ fun HomeScreen(
             sizeBytes = activeDetails.sizeBytes,
             mimeType = activeDetails.mimeType,
             folderName = activeDetails.folderName,
+            canonicalKey = activeDetails.canonicalKey,
             onShare = { onShareModel(activeDetails) },
             onOpenWith = { onOpenModelWith(activeDetails) },
             onOpenCanvas = onOpenCanvas,
@@ -1226,30 +1181,13 @@ private fun ModelGridCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (isLastViewed) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.ViewInAr,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                } else {
-                    IconBadge(
-                        icon = Icons.Default.ViewInAr,
-                        key = model.displayName,
-                        size = 42.dp,
-                        iconSize = 22.dp,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
+                ModelThumbnail(
+                    canonicalKey = model.canonicalKey,
+                    displayName = model.displayName,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                    highlighted = isLastViewed
+                )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isFavorite) {

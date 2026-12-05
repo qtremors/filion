@@ -45,13 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+import dev.qtremors.filion.ui.rememberFilionHaptics
 
 data class BgColorOption(
     val labelRes: Int,
@@ -82,7 +81,7 @@ fun CanvasBackgroundPanel(
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberFilionHaptics()
 
     AnimatedVisibility(
         visible = visible,
@@ -132,7 +131,7 @@ fun CanvasBackgroundPanel(
                         ToggleButton(
                             checked = isSelected,
                             onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tap()
                                 onModeChange(mode)
                             },
                             modifier = Modifier.weight(1f),
@@ -171,7 +170,7 @@ fun CanvasBackgroundPanel(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tap()
                                     onColorChange(option.color)
                                 },
                             contentAlignment = Alignment.Center
@@ -210,7 +209,7 @@ fun CanvasBackgroundPanel(
                 ) {
                     FilledTonalButton(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tap()
                             onPickUnderlayImage()
                         },
                         shapes = ButtonDefaults.shapes(),
@@ -234,7 +233,7 @@ fun CanvasBackgroundPanel(
                     if (underlayImage != null) {
                         OutlinedButton(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tap()
                                 onRemoveUnderlayImage()
                             },
                             shapes = ButtonDefaults.shapes()

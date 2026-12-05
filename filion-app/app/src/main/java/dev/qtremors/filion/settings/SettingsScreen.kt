@@ -58,6 +58,8 @@ import dev.qtremors.filion.ui.FilionListSurface
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.filionSegmentedColors
+import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.viewer.ModelViewerBackground
 
@@ -101,6 +103,7 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
@@ -167,9 +170,7 @@ fun SettingsScreen(
                                     enabled = dynamicColorAvailable
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             checked = hapticsEnabled,
@@ -186,9 +187,7 @@ fun SettingsScreen(
                                     onCheckedChange = null
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
                     }
                 }
@@ -271,9 +270,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
                     } else {
                         Column(
@@ -315,9 +312,7 @@ fun SettingsScreen(
                                             )
                                         }
                                     },
-                                    colors = ListItemDefaults.segmentedColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceBright
-                                    )
+                                    colors = filionSegmentedColors()
                                 )
                             }
                         }
@@ -389,9 +384,7 @@ fun SettingsScreen(
                                     onCheckedChange = null
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
 
                         SegmentedListItem(
@@ -409,9 +402,7 @@ fun SettingsScreen(
                                     onCheckedChange = null
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
 
                         SegmentedListItem(
@@ -429,9 +420,7 @@ fun SettingsScreen(
                                     onCheckedChange = null
                                 )
                             },
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright
-                            )
+                            colors = filionSegmentedColors()
                         )
                     }
                 }
@@ -458,9 +447,7 @@ fun SettingsScreen(
                                 contentDescription = null
                             )
                         },
-                        colors = ListItemDefaults.segmentedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceBright
-                        )
+                        colors = filionSegmentedColors()
                     )
                 }
             }

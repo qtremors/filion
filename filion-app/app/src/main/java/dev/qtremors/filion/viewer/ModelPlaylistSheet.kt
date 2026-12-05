@@ -243,30 +243,13 @@ internal fun ModelPlaylistSheet(
                             },
                             shapes = expressiveSegmentedShapes(index = index, count = filtered.size),
                             leadingContent = {
-                                if (isCurrent) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.ViewInAr,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    IconBadge(
-                                        icon = Icons.Default.ViewInAr,
-                                        key = model.displayName,
-                                        size = 40.dp,
-                                        iconSize = 20.dp,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                }
+                                ModelThumbnail(
+                                    canonicalKey = model.canonicalKey,
+                                    displayName = model.displayName,
+                                    size = 40.dp,
+                                    iconSize = 20.dp,
+                                    highlighted = isCurrent
+                                )
                             },
                             content = {
                                 Text(

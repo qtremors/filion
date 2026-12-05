@@ -10,9 +10,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -48,6 +51,8 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -88,6 +93,7 @@ val LocalViewerMarqueeFilenames = staticCompositionLocalOf { false }
 internal fun ModelViewerTopOverlay(
     visible: Boolean,
     title: String,
+    formatBadge: String = "GLB",
     positionLabel: String? = null,
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
@@ -115,135 +121,148 @@ internal fun ModelViewerTopOverlay(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            val chromeContainer = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+            val chromeBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            val chromeContent = MaterialTheme.colorScheme.onSurface
+            val chromeSecondary = MaterialTheme.colorScheme.onSurfaceVariant
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = chromeContainer,
+                contentColor = chromeContent,
+                border = BorderStroke(1.dp, chromeBorder),
+                tonalElevation = 4.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.58f))
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        haptics.tap()
-                        onNavigateBack()
-                    },
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        tint = Color.White
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Column(
-                    horizontalAlignment = Alignment.Start,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (onOpenPlaylist != null) {
-                                Modifier.clickable {
-                                    haptics.tap()
-                                    onOpenPlaylist()
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
-                    )
-                    val subtitle = if (!positionLabel.isNullOrBlank()) {
-                        "$positionLabel • GLB"
-                    } else {
-                        "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}"
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onNavigateBack()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                            tint = chromeContent
+                        )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (onOpenPlaylist != null) {
+                                    Modifier.clickable {
+                                        haptics.tap()
+                                        onOpenPlaylist()
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = subtitle,
-                            color = Color.White.copy(alpha = 0.75f),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = title,
+                            color = chromeContent,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            modifier = if (marqueeEnabled) {
-                                Modifier.weight(1f, fill = false).basicMarquee()
-                            } else {
-                                Modifier.weight(1f, fill = false)
-                            }
+                            modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
                         )
-                        if (onOpenPlaylist != null) {
+                        val subtitle = if (!positionLabel.isNullOrBlank()) {
+                            "$positionLabel • $formatBadge"
+                        } else {
+                            "$formatBadge • ${stringResource(R.string.model_viewer_multi_touch_hint)}"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = subtitle,
+                                color = chromeSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                modifier = if (marqueeEnabled) {
+                                    Modifier.weight(1f, fill = false).basicMarquee()
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                }
+                            )
+                            if (onOpenPlaylist != null) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.model_playlist_open),
+                                    tint = chromeSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (onToggleFavorite != null) {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                onToggleFavorite()
+                            },
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.model_playlist_open),
-                                tint = Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.size(16.dp)
+                                imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
+                                contentDescription = stringResource(
+                                    if (isFavorite) R.string.remove_from_favorites else R.string.pin_to_favorites
+                                ),
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else chromeContent,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                }
-                if (onToggleFavorite != null) {
-                    IconButton(
-                        onClick = {
-                            haptics.tap()
-                            onToggleFavorite()
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
-                            contentDescription = stringResource(
-                                if (isFavorite) R.string.remove_from_favorites else R.string.pin_to_favorites
-                            ),
-                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                if (hasPrevious || hasNext) {
-                    IconButton(
-                        onClick = {
-                            haptics.tap()
-                            onPreviousModel?.invoke()
-                        },
-                        enabled = hasPrevious,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
-                            contentDescription = stringResource(R.string.model_viewer_previous),
-                            tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.35f)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            haptics.tap()
-                            onNextModel?.invoke()
-                        },
-                        enabled = hasNext,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.NavigateNext,
-                            contentDescription = stringResource(R.string.model_viewer_next),
-                            tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f)
-                        )
+                    if (hasPrevious || hasNext) {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                onPreviousModel?.invoke()
+                            },
+                            enabled = hasPrevious,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                                contentDescription = stringResource(R.string.model_viewer_previous),
+                                tint = if (hasPrevious) chromeContent else chromeContent.copy(alpha = 0.32f)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                onNextModel?.invoke()
+                            },
+                            enabled = hasNext,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                                contentDescription = stringResource(R.string.model_viewer_next),
+                                tint = if (hasNext) chromeContent else chromeContent.copy(alpha = 0.32f)
+                            )
+                        }
                     }
                 }
             }
@@ -255,8 +274,11 @@ internal fun ModelViewerTopOverlay(
 internal fun ModelViewerBottomOverlay(
     visible: Boolean,
     state: ModelViewerState,
+    animationNames: List<String> = emptyList(),
     onStateChange: (ModelViewerState) -> Unit,
     onResetView: () -> Unit,
+    onSaveSnapshot: (() -> Unit)? = null,
+    onSketchView: (() -> Unit)? = null,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: () -> Unit = {},
@@ -284,6 +306,7 @@ internal fun ModelViewerBottomOverlay(
             ) {
                 ModelViewerControlDrawer(
                     state = state,
+                    animationNames = animationNames,
                     onStateChange = onStateChange,
                     onResetView = onResetView
                 )
@@ -299,6 +322,8 @@ internal fun ModelViewerBottomOverlay(
                 Spacer(Modifier.weight(1f))
                 ModelViewerOverflowMenu(
                     onResetView = onResetView,
+                    onSaveSnapshot = onSaveSnapshot,
+                    onSketchView = onSketchView,
                     onOpenCanvas = onOpenCanvas,
                     onInfo = {
                         onStateChange(state.copy(activeControl = ModelViewerControl.None, infoVisible = true))
@@ -317,12 +342,18 @@ private fun ModelViewerControlButtons(
     onStateChange: (ModelViewerState) -> Unit
 ) {
     val haptics = rememberFilionHaptics()
+    val chromeContainer = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+    val chromeContent = MaterialTheme.colorScheme.onSurface
+    val activeContainer = MaterialTheme.colorScheme.primaryContainer
+    val activeContent = MaterialTheme.colorScheme.onPrimaryContainer
+
     ViewerSplitButtonGroup(
         actions = listOf(
             ViewerToolbarAction(
                 icon = Icons.Default.ZoomIn,
                 contentDescription = stringResource(R.string.model_viewer_zoom),
-                tint = if (state.activeControl == ModelViewerControl.Zoom) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (state.activeControl == ModelViewerControl.Zoom) activeContent else chromeContent,
+                containerColor = if (state.activeControl == ModelViewerControl.Zoom) activeContainer else null,
                 onClick = {
                     haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Zoom)))
@@ -331,7 +362,8 @@ private fun ModelViewerControlButtons(
             ViewerToolbarAction(
                 icon = Icons.Default.Autorenew,
                 contentDescription = stringResource(R.string.model_viewer_auto_rotate),
-                tint = if (state.autoRotate) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (state.activeControl == ModelViewerControl.AutoRotate || state.autoRotate) activeContent else chromeContent,
+                containerColor = if (state.activeControl == ModelViewerControl.AutoRotate || state.autoRotate) activeContainer else null,
                 onClick = {
                     haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.AutoRotate)))
@@ -340,7 +372,8 @@ private fun ModelViewerControlButtons(
             ViewerToolbarAction(
                 icon = Icons.Default.WbSunny,
                 contentDescription = stringResource(R.string.model_viewer_brightness),
-                tint = if (state.activeControl == ModelViewerControl.Brightness) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (state.activeControl == ModelViewerControl.Brightness) activeContent else chromeContent,
+                containerColor = if (state.activeControl == ModelViewerControl.Brightness) activeContainer else null,
                 onClick = {
                     haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Brightness)))
@@ -349,18 +382,19 @@ private fun ModelViewerControlButtons(
             ViewerToolbarAction(
                 icon = Icons.Default.Palette,
                 contentDescription = stringResource(R.string.model_viewer_background),
-                tint = if (state.activeControl == ModelViewerControl.Background) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (state.activeControl == ModelViewerControl.Background) activeContent else chromeContent,
+                containerColor = if (state.activeControl == ModelViewerControl.Background) activeContainer else null,
                 onClick = {
                     haptics.tap()
                     onStateChange(state.copy(activeControl = state.activeControl.toggled(ModelViewerControl.Background)))
                 }
             )
         ),
-        containerColor = Color.Black.copy(alpha = 0.58f),
-        contentColor = Color.White,
-        height = 56.dp,
-        minWidth = 56.dp,
-        iconSize = 26.dp
+        containerColor = chromeContainer,
+        contentColor = chromeContent,
+        height = 52.dp,
+        minWidth = 52.dp,
+        iconSize = 24.dp
     )
 }
 
@@ -373,6 +407,8 @@ private data class ViewerMenuEntry(
 @Composable
 private fun ModelViewerOverflowMenu(
     onResetView: () -> Unit,
+    onSaveSnapshot: (() -> Unit)?,
+    onSketchView: (() -> Unit)?,
     onOpenCanvas: () -> Unit,
     onInfo: () -> Unit,
     onOpenWith: () -> Unit,
@@ -387,15 +423,18 @@ private fun ModelViewerOverflowMenu(
                 menuVisible = true
             },
             shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.58f),
-            modifier = Modifier.size(56.dp)
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            tonalElevation = 4.dp,
+            modifier = Modifier.size(52.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = stringResource(R.string.action_more_options),
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -403,20 +442,43 @@ private fun ModelViewerOverflowMenu(
             expanded = menuVisible,
             onDismissRequest = { menuVisible = false }
         ) {
-            val primaryEntries = listOf(
-                ViewerMenuEntry(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
-                    menuVisible = false
-                    onResetView()
-                },
-                ViewerMenuEntry(R.string.model_viewer_open_canvas, Icons.Default.Draw) {
-                    menuVisible = false
-                    onOpenCanvas()
-                },
-                ViewerMenuEntry(R.string.action_info, Icons.Default.Info) {
-                    menuVisible = false
-                    onInfo()
+            val primaryEntries = buildList {
+                add(
+                    ViewerMenuEntry(R.string.model_viewer_reset_view, Icons.Default.RestartAlt) {
+                        menuVisible = false
+                        onResetView()
+                    }
+                )
+                if (onSaveSnapshot != null) {
+                    add(
+                        ViewerMenuEntry(R.string.model_viewer_snapshot, Icons.Default.PhotoCamera) {
+                            menuVisible = false
+                            onSaveSnapshot()
+                        }
+                    )
                 }
-            )
+                if (onSketchView != null) {
+                    add(
+                        ViewerMenuEntry(R.string.model_viewer_sketch_view, Icons.Default.Draw) {
+                            menuVisible = false
+                            onSketchView()
+                        }
+                    )
+                } else {
+                    add(
+                        ViewerMenuEntry(R.string.model_viewer_open_canvas, Icons.Default.Draw) {
+                            menuVisible = false
+                            onOpenCanvas()
+                        }
+                    )
+                }
+                add(
+                    ViewerMenuEntry(R.string.action_info, Icons.Default.Info) {
+                        menuVisible = false
+                        onInfo()
+                    }
+                )
+            }
             val shareEntries = listOf(
                 ViewerMenuEntry(R.string.image_gallery_open_with, Icons.AutoMirrored.Filled.OpenInNew) {
                     menuVisible = false
@@ -480,13 +542,18 @@ private fun ViewerSlider(
 @Composable
 internal fun ModelViewerControlDrawer(
     state: ModelViewerState,
+    animationNames: List<String> = emptyList(),
     onStateChange: (ModelViewerState) -> Unit,
     onResetView: () -> Unit
 ) {
     val haptics = rememberFilionHaptics()
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = Color.Black.copy(alpha = 0.8f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -511,12 +578,12 @@ internal fun ModelViewerControlDrawer(
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = stringResource(R.string.model_viewer_auto_rotate),
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = stringResource(R.string.model_viewer_auto_rotate_description),
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -526,33 +593,68 @@ internal fun ModelViewerControlDrawer(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Switch) {
-                                onStateChange(state.copy(playAnimation = !state.playAnimation))
+                    if (animationNames.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Switch) {
+                                    onStateChange(state.copy(playAnimation = !state.playAnimation))
+                                }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.model_viewer_animation),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = stringResource(R.string.model_viewer_animation_description),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                            .padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.model_viewer_animation),
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = stringResource(R.string.model_viewer_animation_description),
-                                color = Color.White.copy(alpha = 0.7f),
-                                style = MaterialTheme.typography.bodySmall
+                            ExpressiveSwitch(
+                                checked = state.playAnimation,
+                                onCheckedChange = null
                             )
                         }
-                        ExpressiveSwitch(
-                            checked = state.playAnimation,
-                            onCheckedChange = null
-                        )
+
+                        if (state.playAnimation && animationNames.size > 1) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.model_viewer_animation_clip),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    animationNames.forEachIndexed { idx, clipName ->
+                                        val selected = state.activeAnimationIndex == idx
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                haptics.tap()
+                                                onStateChange(state.copy(activeAnimationIndex = idx))
+                                            },
+                                            label = { Text(clipName, maxLines = 1, softWrap = false) },
+                                            shape = CircleShape,
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (state.autoRotate) {
@@ -643,7 +745,7 @@ internal fun ModelViewerControlDrawer(
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.model_viewer_reset_view), color = Color.White)
+                        Text(stringResource(R.string.model_viewer_reset_view))
                     }
                 }
                 ModelViewerControl.Brightness -> {
@@ -730,15 +832,15 @@ private fun DrawerHeader(title: String, value: String) {
     ) {
         Text(
             text = title,
-            color = Color.White,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
-            color = Color.White.copy(alpha = 0.72f),
-            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

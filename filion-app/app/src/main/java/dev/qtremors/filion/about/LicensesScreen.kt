@@ -57,6 +57,8 @@ import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.filionSegmentedColors
+import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -152,6 +154,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
@@ -193,9 +196,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    colors = ListItemDefaults.segmentedColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceBright
-                    )
+                    colors = filionSegmentedColors()
                 )
             }
 
@@ -224,9 +225,7 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                colors = ListItemDefaults.segmentedColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceBright
-                                )
+                                colors = filionSegmentedColors()
                             )
                         }
                     }

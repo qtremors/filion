@@ -67,6 +67,8 @@ import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.filionSegmentedColors
+import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.ui.showFilionToast
 import kotlinx.coroutines.launch
@@ -109,6 +111,7 @@ fun AboutScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
@@ -192,7 +195,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -206,7 +209,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -220,7 +223,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -234,7 +237,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -248,7 +251,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                     }
                 }
@@ -271,7 +274,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -285,7 +288,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                         SegmentedListItem(
                             onClick = {
@@ -299,7 +302,7 @@ fun AboutScreen(
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             },
-                            colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                            colors = filionSegmentedColors()
                         )
                     }
                 }
@@ -345,7 +348,7 @@ fun AboutScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
-                        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+                        colors = filionSegmentedColors()
                     )
                 }
             }

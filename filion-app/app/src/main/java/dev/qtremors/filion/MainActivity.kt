@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -88,12 +89,15 @@ import dev.qtremors.filion.settings.FolderAddResult
 import dev.qtremors.filion.settings.HomeViewMode
 import dev.qtremors.filion.settings.SettingsScreen
 import dev.qtremors.filion.settings.ThemeMode
+import dev.qtremors.filion.settings.resolveDarkTheme
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.FilionTheme
 import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.showFilionToast
 import dev.qtremors.filion.viewer.ModelViewerScreen
+import dev.qtremors.filion.viewer.isStlModel
+import dev.qtremors.filion.viewer.isSupportedModelFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -186,9 +190,22 @@ class MainActivity : ComponentActivity() {
                 darkTheme = systemDark
             ) {
                 var activeTarget by remember { mutableStateOf<ModelTarget?>(initialTarget) }
+                var pendingCanvasUnderlay by remember { mutableStateOf<Bitmap?>(null) }
                 var viewerPlaylist by remember { mutableStateOf<List<ModelTarget>>(emptyList()) }
                 var localModels by remember { mutableStateOf(preloadedModels) }
-                var savedFolderItems by remember { mutableStateOf(preloadedFolders) }
+                var savedFolderItems by remember {
+                    mutableStateOf(
+                        preloadedFolders.ifEmpty {
+                            preferences.folders().map { uri ->
+                                FolderItem(
+                                    uri = uri,
+                                    displayName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+                                        ?.ifBlank { "Folder" } ?: "Folder"
+                                )
+                            }
+                        }
+                    )
+                }
                 var recentModels by remember { mutableStateOf(preferences.recentModels()) }
                 var isRefreshingModels by remember { mutableStateOf(false) }
                 var refreshJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -257,10 +274,9 @@ class MainActivity : ComponentActivity() {
                                 ?: uri.lastPathSegment
                                 ?: "Model.glb"
                             val mimeType = contentResolver.getType(uri) ?: "model/gltf-binary"
-                            val isGlb = displayName.endsWith(".glb", ignoreCase = true) ||
-                                    mimeType == "model/gltf-binary" ||
-                                    mimeType == "application/octet-stream"
-                            if (isGlb) {
+                            val isSupported = isSupportedModelFile(displayName, mimeType) ||
+                                mimeType == "application/octet-stream"
+                            if (isSupported) {
                                 val sizeBytes = queryColumn(uri, OpenableColumns.SIZE) { cursor, index -> cursor.getLong(index) } ?: 0L
                                 val target = ModelTarget(
                                     uri = uri,
@@ -339,7 +355,7 @@ class MainActivity : ComponentActivity() {
                         val headerOffset = if (homeSearchActive) {
                             1
                         } else {
-                            1 + (if (savedFolderItems.isNotEmpty() || localModels.isNotEmpty()) 1 else 0) +
+                            (if (savedFolderItems.isNotEmpty() || localModels.isNotEmpty()) 1 else 0) +
                                 (if (recentModels.isNotEmpty()) 1 else 0) + 1
                         }
                         val rowIndex = if (homeViewMode == HomeViewMode.GRID) idx / 2 else idx
@@ -397,6 +413,10 @@ class MainActivity : ComponentActivity() {
                         when (screen) {
                             ActiveScreen.Canvas -> CanvasScreen(
                                 onNavigateBack = { destinationStack = destinationStack.pop() },
+                                isDarkTheme = themeMode.resolveDarkTheme(systemDark),
+                                isOledTheme = themeMode == ThemeMode.OLED,
+                                pendingUnderlayBitmap = pendingCanvasUnderlay,
+                                onPendingUnderlayConsumed = { pendingCanvasUnderlay = null },
                                 hapticsLevel = canvasHapticsLevel,
                                 onHapticsLevelChange = { level ->
                                     preferences.canvasHapticsLevel = level
@@ -435,6 +455,7 @@ class MainActivity : ComponentActivity() {
                                     sizeBytes = screen.target.sizeBytes,
                                     mimeType = screen.target.mimeType,
                                     folderName = screen.target.folderName,
+                                    canonicalKey = screen.target.canonicalKey,
                                     defaultBackground = defaultViewerBackground,
                                     onDefaultBackgroundChange = { bg ->
                                         preferences.defaultViewerBackground = bg
@@ -444,6 +465,10 @@ class MainActivity : ComponentActivity() {
                                     onShare = { shareTarget(screen.target) },
                                     onOpenWith = { openTargetWithChooser(screen.target) },
                                     onOpenCanvas = {
+                                        destinationStack = destinationStack.push(AppDestination.CANVAS)
+                                    },
+                                    onSketchSnapshot = { bitmap ->
+                                        pendingCanvasUnderlay = bitmap
                                         destinationStack = destinationStack.push(AppDestination.CANVAS)
                                     },
                                     positionLabel = posLabel,
@@ -544,6 +569,10 @@ class MainActivity : ComponentActivity() {
                                 )
                                 AppDestination.CANVAS -> CanvasScreen(
                                     onNavigateBack = { destinationStack = destinationStack.pop() },
+                                    isDarkTheme = themeMode.resolveDarkTheme(systemDark),
+                                    isOledTheme = themeMode == ThemeMode.OLED,
+                                    pendingUnderlayBitmap = pendingCanvasUnderlay,
+                                    onPendingUnderlayConsumed = { pendingCanvasUnderlay = null },
                                     hapticsLevel = canvasHapticsLevel,
                                     onHapticsLevelChange = { level ->
                                         preferences.canvasHapticsLevel = level
@@ -787,13 +816,14 @@ private fun scanFileDirectory(dir: File, folderName: String, list: MutableList<M
             if (!file.name.startsWith(".") && file.name != "Android") {
                 scanFileDirectory(file, file.name, list, depth + 1)
             }
-        } else if (file.name.endsWith(".glb", ignoreCase = true)) {
+        } else if (isSupportedModelFile(file.name)) {
             val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+            val resolvedMime = if (isStlModel(file.name)) "model/stl" else "model/gltf-binary"
             list.add(
                 ModelTarget(
                     uri = Uri.fromFile(file),
                     displayName = file.name,
-                    mimeType = "model/gltf-binary",
+                    mimeType = resolvedMime,
                     sizeBytes = file.length(),
                     folderName = folderName,
                     canonicalKey = "file:$canonical"
@@ -838,14 +868,19 @@ private fun scanTreeUri(
                     if (!name.startsWith(".")) {
                         scanTreeUri(context, treeUri, childId, name, results, depth + 1)
                     }
-                } else if (name.endsWith(".glb", ignoreCase = true) || mimeType == "model/gltf-binary") {
+                } else if (isSupportedModelFile(name, mimeType)) {
                     val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
                     val authority = treeUri.authority ?: "content"
+                    val resolvedMime = when {
+                        mimeType.isNotBlank() -> mimeType
+                        isStlModel(name) -> "model/stl"
+                        else -> "model/gltf-binary"
+                    }
                     results.add(
                         ModelTarget(
                             uri = fileUri,
                             displayName = name,
-                            mimeType = if (mimeType.isBlank()) "model/gltf-binary" else mimeType,
+                            mimeType = resolvedMime,
                             sizeBytes = size,
                             folderName = currentFolderName,
                             canonicalKey = "$authority:$childId",

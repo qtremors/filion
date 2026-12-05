@@ -43,6 +43,8 @@ import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.filionSegmentedColors
+import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 
 private data class PrivacyItem(
@@ -106,6 +108,7 @@ fun PrivacyScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(
@@ -147,9 +150,7 @@ fun PrivacyScreen(
                                 leadingContent = { IconBadge(icon = item.icon, key = item.key) },
                                 content = { Text(stringResource(item.titleRes)) },
                                 supportingContent = { Text(stringResource(item.bodyRes)) },
-                                colors = ListItemDefaults.segmentedColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceBright
-                                )
+                                colors = filionSegmentedColors()
                             )
                         }
                     }
@@ -167,9 +168,7 @@ fun PrivacyScreen(
                                 leadingContent = { IconBadge(icon = item.icon, key = item.key) },
                                 content = { Text(stringResource(item.titleRes)) },
                                 supportingContent = { Text(stringResource(item.bodyRes)) },
-                                colors = ListItemDefaults.segmentedColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceBright
-                                )
+                                colors = filionSegmentedColors()
                             )
                         }
                     }
