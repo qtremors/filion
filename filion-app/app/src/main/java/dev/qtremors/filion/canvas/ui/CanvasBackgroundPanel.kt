@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Square
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -34,9 +35,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +78,7 @@ fun CanvasBackgroundPanel(
     underlayImage: CanvasUnderlayImage?,
     onPickUnderlayImage: () -> Unit,
     onRemoveUnderlayImage: () -> Unit,
+    onUnderlayAlphaChange: (Float) -> Unit = {},
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -209,6 +213,7 @@ fun CanvasBackgroundPanel(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPickUnderlayImage()
                         },
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -231,7 +236,8 @@ fun CanvasBackgroundPanel(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onRemoveUnderlayImage()
-                            }
+                            },
+                            shapes = ButtonDefaults.shapes()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -240,6 +246,37 @@ fun CanvasBackgroundPanel(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                }
+
+                if (underlayImage != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.canvas_underlay_opacity),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.canvas_zoom_percent,
+                                    (underlayImage.alpha * 100f).roundToInt()
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        Slider(
+                            value = underlayImage.alpha.coerceIn(0.1f, 1f),
+                            onValueChange = onUnderlayAlphaChange,
+                            valueRange = 0.1f..1f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

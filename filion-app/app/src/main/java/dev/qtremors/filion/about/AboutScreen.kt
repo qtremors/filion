@@ -52,6 +52,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +79,7 @@ fun AboutScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
@@ -89,10 +91,10 @@ fun AboutScreen(
         coroutineScope.launch {
             clipboard.setClipEntry(
                 ClipEntry(
-                    ClipData.newPlainText(context.getString(R.string.app_name), text)
+                    ClipData.newPlainText(resources.getString(R.string.app_name), text)
                 )
             )
-            context.showFilionToast(context.getString(R.string.copied_to_clipboard))
+            context.showFilionToast(resources.getString(R.string.copied_to_clipboard))
         }
     }
 
@@ -181,7 +183,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.developer_url))
+                                uriHandler.openUri(resources.getString(R.string.developer_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 0, count = 5),
                             content = { Text(stringResource(R.string.developer)) },
@@ -195,7 +197,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.website_url))
+                                uriHandler.openUri(resources.getString(R.string.website_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 1, count = 5),
                             content = { Text(stringResource(R.string.website)) },
@@ -209,7 +211,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.repository_full_url))
+                                uriHandler.openUri(resources.getString(R.string.repository_full_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 2, count = 5),
                             content = { Text(stringResource(R.string.repository)) },
@@ -223,7 +225,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.view_releases_url))
+                                uriHandler.openUri(resources.getString(R.string.view_releases_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 3, count = 5),
                             content = { Text(stringResource(R.string.view_releases)) },
@@ -237,7 +239,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.report_issue_url))
+                                uriHandler.openUri(resources.getString(R.string.report_issue_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 4, count = 5),
                             content = { Text(stringResource(R.string.report_issue)) },
@@ -274,7 +276,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(context.getString(R.string.project_license_url))
+                                uriHandler.openUri(resources.getString(R.string.project_license_url))
                             },
                             shapes = expressiveSegmentedShapes(index = 1, count = 3),
                             content = { Text(stringResource(R.string.project_license)) },

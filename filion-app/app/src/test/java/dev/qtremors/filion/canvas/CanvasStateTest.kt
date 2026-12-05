@@ -272,4 +272,19 @@ class CanvasStateTest {
         state.undo()
         assertEquals(Offset(10f, 10f), state.textItems.first().position)
     }
+
+    @Test
+    fun `eraserRadius governs default eraseStrokesAt hit area`() {
+        val state = CanvasState()
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(100f, 0f))
+        state.commitCurrentStroke()
+
+        state.eraserRadius = 12f
+        assertFalse(state.eraseStrokesAt(Offset(50f, 20f)))
+        assertEquals(1, state.strokes.size)
+
+        state.eraserRadius = 32f
+        assertTrue(state.eraseStrokesAt(Offset(50f, 20f)))
+        assertTrue(state.strokes.isEmpty())
+    }
 }

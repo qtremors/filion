@@ -28,9 +28,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import kotlin.math.roundToInt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -51,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
@@ -82,6 +86,7 @@ fun CanvasScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
     val initialColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF1E293B)
@@ -179,11 +184,11 @@ fun CanvasScreen(
                     underlayImage = state.underlayImage
                 )
                 if (result.isSuccess) {
-                    context.showFilionToast(context.getString(R.string.canvas_project_exported))
+                    context.showFilionToast(resources.getString(R.string.canvas_project_exported))
                 } else {
                     context.showFilionToast(
                         result.exceptionOrNull()?.message
-                            ?: context.getString(R.string.canvas_project_export_failed)
+                            ?: resources.getString(R.string.canvas_project_export_failed)
                     )
                 }
             }
@@ -201,12 +206,12 @@ fun CanvasScreen(
                     val snapshot = result.getOrNull()
                     if (snapshot != null) {
                         state.loadSnapshot(snapshot)
-                        context.showFilionToast(context.getString(R.string.canvas_project_imported))
+                        context.showFilionToast(resources.getString(R.string.canvas_project_imported))
                     }
                 } else {
                     context.showFilionToast(
                         result.exceptionOrNull()?.message
-                            ?: context.getString(R.string.canvas_project_import_failed)
+                            ?: resources.getString(R.string.canvas_project_import_failed)
                     )
                 }
             }
@@ -330,7 +335,10 @@ fun CanvasScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.canvas_reset_zoom),
+                        text = stringResource(
+                            R.string.canvas_zoom_percent,
+                            (state.zoomScale * 100f).roundToInt()
+                        ),
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -352,6 +360,12 @@ fun CanvasScreen(
                     onPenStyleChange = { state.penStyle = it },
                     activeColor = state.activeColor,
                     visible = state.activePanel == CanvasPanelType.WIDTH
+                )
+
+                CanvasEraserPanel(
+                    eraserRadius = state.eraserRadius,
+                    onEraserRadiusChange = { state.eraserRadius = it },
+                    visible = state.activePanel == CanvasPanelType.ERASER
                 )
 
                 CanvasColorPicker(
@@ -412,6 +426,9 @@ fun CanvasScreen(
                     onRemoveUnderlayImage = {
                         state.removeUnderlay()
                     },
+                    onUnderlayAlphaChange = { alpha ->
+                        state.setUnderlayAlpha(alpha)
+                    },
                     visible = state.activePanel == CanvasPanelType.BACKGROUND
                 )
 
@@ -450,10 +467,17 @@ fun CanvasScreen(
             if (state.showClearDialog) {
                 AlertDialog(
                     onDismissRequest = { state.showClearDialog = false },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
                     title = { Text(stringResource(R.string.canvas_clear_confirm_title)) },
                     text = { Text(stringResource(R.string.canvas_clear_confirm_message)) },
                     confirmButton = {
-                        TextButton(
+                        Button(
                             onClick = {
                                 state.clearCanvas()
                                 state.showClearDialog = false
@@ -461,12 +485,13 @@ fun CanvasScreen(
                                     CanvasPersistence.clear(context)
                                 }
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                             shapes = ButtonDefaults.shapes()
                         ) {
-                            Text(
-                                stringResource(R.string.canvas_clear_confirm_action),
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Text(stringResource(R.string.canvas_clear_confirm_action))
                         }
                     },
                     dismissButton = {

@@ -22,6 +22,7 @@ import dev.qtremors.filion.canvas.model.PenStyle
 enum class CanvasPanelType {
     NONE,
     WIDTH,
+    ERASER,
     COLOR,
     SHAPE,
     ARROW,
@@ -41,6 +42,7 @@ class CanvasState(
     var activeTool by mutableStateOf(CanvasTool.PEN)
     var activeColor by mutableStateOf(initialColor)
     var strokeWidth by mutableFloatStateOf(6f)
+    var eraserRadius by mutableFloatStateOf(24f)
     var penStyle by mutableStateOf(PenStyle.NORMAL)
     var shapeType by mutableStateOf(CanvasShapeType.RECTANGLE)
     var shapeFilled by mutableStateOf(false)
@@ -140,7 +142,7 @@ class CanvasState(
         isCurrentStrokeStylus = false
     }
 
-    fun eraseStrokesAt(worldPoint: Offset, radius: Float = 24f): Boolean {
+    fun eraseStrokesAt(worldPoint: Offset, radius: Float = eraserRadius): Boolean {
         val radiusSquared = radius * radius
         val removed = strokes.filter { stroke ->
             if (stroke.points.any { pt ->
@@ -222,6 +224,12 @@ class CanvasState(
         val old = underlayImage
         underlayImage = image
         history.record(CanvasAction.SetUnderlay(old, image))
+        notifyChanged()
+    }
+
+    fun setUnderlayAlpha(alpha: Float) {
+        val current = underlayImage ?: return
+        underlayImage = current.copy(alpha = alpha.coerceIn(0.1f, 1f))
         notifyChanged()
     }
 

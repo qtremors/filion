@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.9
+> **Version:** 0.2.0
 > **Last Updated:** 2026-12-05
 
 ---
+
+## [0.2.0] - 2026-12-05
+
+- Added persistent Favorites pinning with a Favorites filter chip and star indicators across Home list rows, grid cards, and Recently Opened cards.
+- Added a persistent 2-column Grid / List view toggle on Home that preserves scroll position and fast scrollbar label mapping.
+- Added expressive item action menus on Home models and Recently Opened cards for pinning, viewing `ModelDetailsSheet` directly, opening externally, sharing, and removing individual recents.
+- Added an in-viewer Favorite toggle, a searchable `ModelPlaylistSheet` switcher when tapping the 3D Viewer header, and connected Zoom and Brightness preset groups.
+- Upgraded Canvas with a tabbed palette + custom HSL color builder, a live zoom percentage pill, an Eraser Size panel synced to zoom-scaled hit detection, an Underlay Image opacity slider, and an expressive destructive Clear Canvas confirmation dialog.
+- Resolved all 17 Compose `LocalResources` lint errors and removed obsolete pre-Android 11 MediaStore checks.
 
 ## [0.1.9] - 2026-12-05
 

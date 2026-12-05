@@ -261,4 +261,52 @@ class FilionPreferencesTest {
         val fileUri = Uri.parse("file:///storage/emulated/0/Models/")
         assertEquals("/storage/emulated/0/Models", formatReadableFolderPath(fileUri))
     }
+
+    @Test
+    fun `home view mode and favorites persist cleanly and recover from invalid values`() {
+        assertEquals(HomeViewMode.LIST, preferences.homeViewMode)
+        assertTrue(preferences.favoriteModelKeys().isEmpty())
+
+        preferences.homeViewMode = HomeViewMode.GRID
+        assertTrue(preferences.toggleFavoriteModel("key-1"))
+        assertTrue(preferences.toggleFavoriteModel("key-2"))
+
+        val restored = FilionPreferences(context)
+        assertEquals(HomeViewMode.GRID, restored.homeViewMode)
+        assertEquals(setOf("key-1", "key-2"), restored.favoriteModelKeys())
+
+        assertFalse(restored.toggleFavoriteModel("key-1"))
+        assertEquals(setOf("key-2"), FilionPreferences(context).favoriteModelKeys())
+
+        context.getSharedPreferences("filion_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("home_view_mode", "CAROUSEL")
+            .commit()
+        assertEquals(HomeViewMode.LIST, FilionPreferences(context).homeViewMode)
+    }
+
+    @Test
+    fun `removeRecentModel by ModelTarget removes matching entry by canonicalKey`() {
+        val model1 = ModelTarget(
+            uri = Uri.parse("content://media/external/10"),
+            displayName = "Bridge.glb",
+            mimeType = "model/gltf-binary",
+            sizeBytes = 1024L,
+            canonicalKey = "custom-key-bridge"
+        )
+        val model2 = ModelTarget(
+            uri = Uri.parse("content://media/external/11"),
+            displayName = "Tower.glb",
+            mimeType = "model/gltf-binary",
+            sizeBytes = 2048L,
+            canonicalKey = "custom-key-tower"
+        )
+        preferences.addRecentModel(model1)
+        preferences.addRecentModel(model2)
+
+        preferences.removeRecentModel(model1)
+        val remaining = preferences.recentModels()
+        assertEquals(1, remaining.size)
+        assertEquals("Tower.glb", remaining.first().displayName)
+    }
 }

@@ -87,6 +87,33 @@ class ModelSortingTest {
         assertEquals(1, filtered.size)
     }
 
+    @Test
+    fun `favoritesOnly filter keeps only pinned models while respecting search and sort`() {
+        val a = sampleModel("Bridge.glb", 2000L)
+        val b = sampleModel("Block.glb", 4000L)
+        val c = sampleModel("Alien.glb", 1000L)
+
+        val favorites = filterAndSortModels(
+            localModels = listOf(a, b, c),
+            selectedFolder = null,
+            searchQuery = "",
+            sortOrder = ModelSortOrder.SIZE_DESC,
+            favoritesOnly = true,
+            favoriteKeys = setOf(a.canonicalKey, b.canonicalKey)
+        )
+        assertEquals(listOf("Block.glb", "Bridge.glb"), favorites.map { it.displayName })
+
+        val searchedFavorites = filterAndSortModels(
+            localModels = listOf(a, b, c),
+            selectedFolder = null,
+            searchQuery = "bridge",
+            sortOrder = ModelSortOrder.NAME_ASC,
+            favoritesOnly = true,
+            favoriteKeys = setOf(a.canonicalKey, b.canonicalKey)
+        )
+        assertEquals(listOf("Bridge.glb"), searchedFavorites.map { it.displayName })
+    }
+
     private fun sampleModel(name: String, sizeBytes: Long) = ModelTarget(
         uri = Uri.parse("content://example/$name"),
         displayName = name,

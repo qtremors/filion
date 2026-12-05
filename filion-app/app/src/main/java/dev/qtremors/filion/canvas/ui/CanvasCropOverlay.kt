@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -109,6 +110,7 @@ fun CanvasCropOverlay(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -420,10 +422,10 @@ fun CanvasCropOverlay(
                             )
                             val result = CanvasExportHelper.saveToGallery(context, cropped)
                             if (result.isSuccess) {
-                                context.showFilionToast(context.getString(R.string.canvas_save_success))
+                                context.showFilionToast(resources.getString(R.string.canvas_save_success))
                                 onDismiss()
                             } else {
-                                context.showFilionToast(context.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
                             }
                         }
                     },
@@ -459,7 +461,7 @@ fun CanvasCropOverlay(
                             if (result.isSuccess) {
                                 onDismiss()
                             } else {
-                                context.showFilionToast(context.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
                             }
                         }
                     },

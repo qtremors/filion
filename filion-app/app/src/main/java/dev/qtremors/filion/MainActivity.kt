@@ -85,6 +85,7 @@ import dev.qtremors.filion.canvas.ui.CanvasScreen
 import dev.qtremors.filion.home.HomeScreen
 import dev.qtremors.filion.settings.FilionPreferences
 import dev.qtremors.filion.settings.FolderAddResult
+import dev.qtremors.filion.settings.HomeViewMode
 import dev.qtremors.filion.settings.SettingsScreen
 import dev.qtremors.filion.settings.ThemeMode
 import dev.qtremors.filion.theme.FilionMotion
@@ -173,6 +174,8 @@ class MainActivity : ComponentActivity() {
             var canvasProgressiveBlur by remember { mutableStateOf(preferences.canvasProgressiveBlur) }
             var canvasStylusOnlyMode by remember { mutableStateOf(preferences.canvasStylusOnlyMode) }
             var modelSortOrder by remember { mutableStateOf(preferences.modelSortOrder) }
+            var homeViewMode by remember { mutableStateOf(preferences.homeViewMode) }
+            var favoriteModelKeys by remember { mutableStateOf(preferences.favoriteModelKeys()) }
             val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val systemDark = isSystemInDarkTheme()
 
@@ -200,6 +203,7 @@ class MainActivity : ComponentActivity() {
                 var homeSearchQuery by rememberSaveable { mutableStateOf("") }
                 var homeShouldFocusSearch by remember { mutableStateOf(false) }
                 var homeSelectedFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
+                var homeShowFavoritesOnly by rememberSaveable { mutableStateOf(false) }
                 var lastViewedModelKey by rememberSaveable { mutableStateOf<String?>(initialTarget?.canonicalKey) }
 
                 val openModelTarget: (ModelTarget, List<ModelTarget>) -> Unit = { target, playlist ->
@@ -338,8 +342,9 @@ class MainActivity : ComponentActivity() {
                             1 + (if (savedFolderItems.isNotEmpty() || localModels.isNotEmpty()) 1 else 0) +
                                 (if (recentModels.isNotEmpty()) 1 else 0) + 1
                         }
+                        val rowIndex = if (homeViewMode == HomeViewMode.GRID) idx / 2 else idx
                         lifecycleScope.launch {
-                            homeListState.scrollToItem((idx + headerOffset).coerceAtLeast(0))
+                            homeListState.scrollToItem((rowIndex + headerOffset).coerceAtLeast(0))
                         }
                     }
                 }
@@ -442,6 +447,18 @@ class MainActivity : ComponentActivity() {
                                         destinationStack = destinationStack.push(AppDestination.CANVAS)
                                     },
                                     positionLabel = posLabel,
+                                    isFavorite = screen.target.canonicalKey in favoriteModelKeys,
+                                    onToggleFavorite = {
+                                        preferences.toggleFavoriteModel(screen.target.canonicalKey)
+                                        favoriteModelKeys = preferences.favoriteModelKeys()
+                                    },
+                                    playlist = viewerPlaylist,
+                                    currentModelKey = screen.target.canonicalKey,
+                                    favoriteModelKeys = favoriteModelKeys,
+                                    onSelectPlaylistModel = { chosen ->
+                                        openModelTarget(chosen, viewerPlaylist)
+                                        syncHomeScrollToTarget(chosen, viewerPlaylist)
+                                    },
                                     hasPrevious = hasPrev,
                                     hasNext = hasNext,
                                     onPreviousModel = if (hasPrev) {
@@ -505,6 +522,24 @@ class MainActivity : ComponentActivity() {
                                         preferences.modelSortOrder = order
                                         modelSortOrder = order
                                     },
+                                    viewMode = homeViewMode,
+                                    onViewModeChange = { mode ->
+                                        preferences.homeViewMode = mode
+                                        homeViewMode = mode
+                                    },
+                                    favoriteModelKeys = favoriteModelKeys,
+                                    showFavoritesOnly = homeShowFavoritesOnly,
+                                    onShowFavoritesOnlyChange = { homeShowFavoritesOnly = it },
+                                    onToggleFavorite = { model ->
+                                        preferences.toggleFavoriteModel(model.canonicalKey)
+                                        favoriteModelKeys = preferences.favoriteModelKeys()
+                                    },
+                                    onRemoveRecentModel = { recent ->
+                                        preferences.removeRecentModel(recent)
+                                        recentModels = preferences.recentModels()
+                                    },
+                                    onShareModel = { model -> shareTarget(model) },
+                                    onOpenModelWith = { model -> openTargetWithChooser(model) },
                                     lastViewedModelKey = lastViewedModelKey
                                 )
                                 AppDestination.CANVAS -> CanvasScreen(

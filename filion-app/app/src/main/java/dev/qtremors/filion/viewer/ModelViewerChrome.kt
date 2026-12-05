@@ -34,10 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +89,9 @@ internal fun ModelViewerTopOverlay(
     visible: Boolean,
     title: String,
     positionLabel: String? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onOpenPlaylist: (() -> Unit)? = null,
     hasPrevious: Boolean = false,
     hasNext: Boolean = false,
     onPreviousModel: (() -> Unit)? = null,
@@ -137,7 +143,18 @@ internal fun ModelViewerTopOverlay(
                     horizontalAlignment = Alignment.Start,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(
+                            if (onOpenPlaylist != null) {
+                                Modifier.clickable {
+                                    haptics.tap()
+                                    onOpenPlaylist()
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = title,
@@ -152,14 +169,50 @@ internal fun ModelViewerTopOverlay(
                     } else {
                         "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}"
                     }
-                    Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = subtitle,
+                            color = Color.White.copy(alpha = 0.75f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            modifier = if (marqueeEnabled) {
+                                Modifier.weight(1f, fill = false).basicMarquee()
+                            } else {
+                                Modifier.weight(1f, fill = false)
+                            }
+                        )
+                        if (onOpenPlaylist != null) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.model_playlist_open),
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                if (onToggleFavorite != null) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onToggleFavorite()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
+                            contentDescription = stringResource(
+                                if (isFavorite) R.string.remove_from_favorites else R.string.pin_to_favorites
+                            ),
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 if (hasPrevious || hasNext) {
                     IconButton(
@@ -552,6 +605,34 @@ internal fun ModelViewerControlDrawer(
                         onValueChange = { onStateChange(state.copy(zoomScale = it)) },
                         valueRange = 0.3f..4f
                     )
+                    val zoomPresets = listOf(0.5f, 1.0f, 2.0f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        zoomPresets.forEachIndexed { index, zoom ->
+                            val selected = kotlin.math.abs(state.zoomScale - zoom) < 0.08f
+                            ToggleButton(
+                                checked = selected,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    onStateChange(state.copy(zoomScale = zoom))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    zoomPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.model_viewer_zoom_value, (zoom * 100).roundToInt()),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             haptics.tap()
@@ -575,6 +656,34 @@ internal fun ModelViewerControlDrawer(
                         onValueChange = { onStateChange(state.copy(lightBrightness = it)) },
                         valueRange = 0.35f..2.5f
                     )
+                    val brightnessPresets = listOf(
+                        stringResource(R.string.model_viewer_brightness_dim) to 0.65f,
+                        stringResource(R.string.model_viewer_brightness_normal) to 1.0f,
+                        stringResource(R.string.model_viewer_brightness_bright) to 1.65f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        brightnessPresets.forEachIndexed { index, (label, level) ->
+                            val selected = kotlin.math.abs(state.lightBrightness - level) < 0.08f
+                            ToggleButton(
+                                checked = selected,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    onStateChange(state.copy(lightBrightness = level))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    brightnessPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                            ) {
+                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
                 ModelViewerControl.Background -> {
                     DrawerHeader(

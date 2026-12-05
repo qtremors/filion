@@ -2,7 +2,7 @@
 
 > Architecture, implementation notes, conventions, and verification guidance for Filion development.
 
-**Version:** 0.1.9 | **Last Updated:** 2026-12-05
+**Version:** 0.2.0 | **Last Updated:** 2026-12-05
 **Scope:** Internal development, 3D rendering architecture, UI paradigms, testing, and release maintenance.
 
 ---
@@ -230,11 +230,11 @@ Run commands from `filion-app/` with JDK 21 and Android SDK 37 installed. Use `g
 
 When running `./gradlew :app:assembleRelease`, the build produces optimized split APKs:
 
-- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.9-arm64-v8a.apk`
-- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.9-armeabi-v7a.apk`
-- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.9-x86_64.apk`
-- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.9-x86.apk`
-- **Universal:** `app/build/outputs/apk/release/Filion-0.1.9.apk`
+- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.2.0-arm64-v8a.apk`
+- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.2.0-armeabi-v7a.apk`
+- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.2.0-x86_64.apk`
+- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.2.0-x86.apk`
+- **Universal:** `app/build/outputs/apk/release/Filion-0.2.0.apk`
 
 ---
 

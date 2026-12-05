@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
@@ -29,6 +30,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.qtremors.filion.ModelTarget
 import dev.qtremors.filion.R
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ModelDetailsSheet
@@ -67,6 +69,12 @@ fun ModelViewerScreen(
     onOpenWith: () -> Unit,
     onOpenCanvas: () -> Unit = {},
     positionLabel: String? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    playlist: List<ModelTarget> = emptyList(),
+    currentModelKey: String? = null,
+    favoriteModelKeys: Set<String> = emptySet(),
+    onSelectPlaylistModel: ((ModelTarget) -> Unit)? = null,
     hasPrevious: Boolean = false,
     hasNext: Boolean = false,
     onPreviousModel: (() -> Unit)? = null,
@@ -76,6 +84,7 @@ fun ModelViewerScreen(
     var viewerState by remember(reference) {
         mutableStateOf(ModelViewerState(backgroundMode = defaultBackground))
     }
+    var playlistVisible by remember { mutableStateOf(false) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
 
     val view = LocalView.current
@@ -139,6 +148,7 @@ fun ModelViewerScreen(
     }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = remember(context) {
         generateSequence(context) { if (it is ContextWrapper) it.baseContext else null }
             .filterIsInstance<Activity>()
@@ -182,6 +192,9 @@ fun ModelViewerScreen(
 
     BackHandler {
         when {
+            playlistVisible -> {
+                playlistVisible = false
+            }
             viewerState.infoVisible -> {
                 viewerState = viewerState.copy(infoVisible = false)
             }
@@ -204,7 +217,7 @@ fun ModelViewerScreen(
             viewerState = viewerState.copy(
                 loading = false,
                 errorMessage = if (error is SecurityException) {
-                    context.getString(R.string.model_viewer_permission_denied)
+                    resources.getString(R.string.model_viewer_permission_denied)
                 } else {
                     error.localizedMessage ?: modelViewerError
                 }
@@ -272,9 +285,17 @@ fun ModelViewerScreen(
             }
 
             ModelViewerTopOverlay(
-                visible = viewerState.uiVisible && !viewerState.infoVisible,
+                visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 title = title.ifBlank { reference.substringAfterLast('/') },
                 positionLabel = positionLabel,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                onOpenPlaylist = if (playlist.size > 1 && onSelectPlaylistModel != null) {
+                    {
+                        viewerState = viewerState.copy(activeControl = ModelViewerControl.None)
+                        playlistVisible = true
+                    }
+                } else null,
                 hasPrevious = hasPrevious,
                 hasNext = hasNext,
                 onPreviousModel = onPreviousModel,
@@ -283,7 +304,7 @@ fun ModelViewerScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             ModelViewerBottomOverlay(
-                visible = viewerState.uiVisible && !viewerState.infoVisible,
+                visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 state = viewerState,
                 onStateChange = { updated ->
                     if (updated.backgroundMode != viewerState.backgroundMode) {
@@ -297,6 +318,16 @@ fun ModelViewerScreen(
                 onOpenCanvas = onOpenCanvas,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            if (playlistVisible && onSelectPlaylistModel != null) {
+                ModelPlaylistSheet(
+                    playlist = playlist,
+                    currentModelKey = currentModelKey,
+                    favoriteKeys = favoriteModelKeys,
+                    onSelectModel = onSelectPlaylistModel,
+                    onDismiss = { playlistVisible = false }
+                )
+            }
 
             if (viewerState.infoVisible) {
                 ModelDetailsSheet(

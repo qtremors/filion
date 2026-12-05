@@ -136,15 +136,23 @@ fun CanvasViewport(
                     when (state.activeTool) {
                         CanvasTool.HAND -> Modifier
                         CanvasTool.ERASER -> {
-                            Modifier.pointerInput(state.zoomScale, state.panOffset, hapticsLevel, stylusOnlyMode) {
+                            Modifier.pointerInput(
+                                state.zoomScale,
+                                state.panOffset,
+                                state.eraserRadius,
+                                hapticsLevel,
+                                stylusOnlyMode
+                            ) {
                                 detectDragGestures(
                                     onDragStart = { screenOffset ->
+                                        state.closePanels()
                                         state.isActivelyDrawing = true
                                         eraserTouchPoint = screenOffset
                                         lastHapticPos = screenOffset
                                         accumulatedDistance = 0f
                                         val world = (screenOffset - state.panOffset) / state.zoomScale
-                                        if (state.eraseStrokesAt(world)) {
+                                        val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
+                                        if (state.eraseStrokesAt(world, radius = worldRadius)) {
                                             CanvasHaptics.performEraseHit(haptic, hapticsLevel)
                                         }
                                     },
@@ -158,7 +166,8 @@ fun CanvasViewport(
                                         accumulatedDistance += dist
                                         lastHapticPos = change.position
                                         val world = (change.position - state.panOffset) / state.zoomScale
-                                        if (state.eraseStrokesAt(world)) {
+                                        val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
+                                        if (state.eraseStrokesAt(world, radius = worldRadius)) {
                                             CanvasHaptics.performEraseHit(haptic, hapticsLevel)
                                             accumulatedDistance = 0f
                                         } else if (accumulatedDistance >= 40f) {
@@ -227,7 +236,8 @@ fun CanvasViewport(
                                         if (change.type == PointerType.Eraser || isStylusEraserTipActive) {
                                             state.isActivelyDrawing = true
                                             eraserTouchPoint = change.position
-                                            if (state.eraseStrokesAt(world)) {
+                                            val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
+                                            if (state.eraseStrokesAt(world, radius = worldRadius)) {
                                                 CanvasHaptics.performEraseHit(haptic, hapticsLevel)
                                             }
                                             return@detectDragGestures
@@ -335,7 +345,7 @@ fun CanvasViewport(
             // Translucent eraser footprint ring
             if ((state.activeTool == CanvasTool.ERASER || isStylusEraserTipActive) && eraserTouchPoint != null) {
                 val pt = eraserTouchPoint!!
-                val eraserRadiusPx = 24.dp.toPx()
+                val eraserRadiusPx = state.eraserRadius.dp.toPx()
                 drawCircle(
                     color = Color.Gray.copy(alpha = 0.2f),
                     radius = eraserRadiusPx,
@@ -353,7 +363,7 @@ fun CanvasViewport(
             val hoverPos = stylusHoverPoint
             if (hoverPos != null && eraserTouchPoint == null) {
                 val previewRadius = when (state.activeTool) {
-                    CanvasTool.ERASER -> 24.dp.toPx()
+                    CanvasTool.ERASER -> state.eraserRadius.dp.toPx()
                     CanvasTool.HIGHLIGHTER -> (state.strokeWidth * 1.25f * state.zoomScale).coerceIn(6f, 64f)
                     CanvasTool.ARROW -> (state.arrowWidth * 0.5f * state.zoomScale).coerceIn(4f, 48f)
                     CanvasTool.SHAPE -> (state.shapeStrokeWidth * 0.5f * state.zoomScale).coerceIn(4f, 48f)

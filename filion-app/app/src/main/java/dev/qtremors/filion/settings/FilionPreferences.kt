@@ -20,7 +20,19 @@ private const val KEY_CANVAS_PIN_TOP_BAR = "canvas_pin_top_toolbar"
 private const val KEY_CANVAS_PROGRESSIVE_BLUR = "canvas_progressive_blur"
 private const val KEY_CANVAS_STYLUS_ONLY = "canvas_stylus_only"
 private const val KEY_MODEL_SORT_ORDER = "model_sort_order"
+private const val KEY_HOME_VIEW_MODE = "home_view_mode"
+private const val KEY_FAVORITE_MODELS = "favorite_models"
 private const val MAX_RECENT_MODELS = 15
+
+enum class HomeViewMode {
+    LIST,
+    GRID;
+
+    companion object {
+        fun fromStoredValue(value: String?): HomeViewMode =
+            entries.firstOrNull { it.name == value } ?: LIST
+    }
+}
 
 enum class ModelSortOrder {
     NAME_ASC,
@@ -210,6 +222,30 @@ class FilionPreferences(context: Context) {
             preferences.edit { putString(KEY_MODEL_SORT_ORDER, value.name) }
         }
 
+    var homeViewMode: HomeViewMode
+        get() = HomeViewMode.fromStoredValue(preferences.getString(KEY_HOME_VIEW_MODE, null))
+        set(value) {
+            preferences.edit { putString(KEY_HOME_VIEW_MODE, value.name) }
+        }
+
+    fun favoriteModelKeys(): Set<String> = preferences
+        .getStringSet(KEY_FAVORITE_MODELS, emptySet())
+        .orEmpty()
+        .toSet()
+
+    fun toggleFavoriteModel(canonicalKey: String): Boolean {
+        val updated = favoriteModelKeys().toMutableSet()
+        val added = if (canonicalKey in updated) {
+            updated.remove(canonicalKey)
+            false
+        } else {
+            updated.add(canonicalKey)
+            true
+        }
+        preferences.edit { putStringSet(KEY_FAVORITE_MODELS, updated) }
+        return added
+    }
+
     fun folders(): List<Uri> = preferences
         .getStringSet(KEY_FOLDERS, emptySet())
         .orEmpty()
@@ -305,8 +341,18 @@ class FilionPreferences(context: Context) {
     }
 
     fun removeRecentModel(uri: Uri) {
+        removeRecentModelWhere { it.uri.toString() == uri.toString() || it.canonicalKey == uri.toString() }
+    }
+
+    fun removeRecentModel(target: ModelTarget) {
+        removeRecentModelWhere {
+            it.canonicalKey == target.canonicalKey || it.uri.toString() == target.uri.toString()
+        }
+    }
+
+    private fun removeRecentModelWhere(predicate: (ModelTarget) -> Boolean) {
         val current = recentModels().toMutableList()
-        current.removeAll { it.uri.toString() == uri.toString() || it.canonicalKey == uri.toString() }
+        current.removeAll(predicate)
         val array = JSONArray()
         for (item in current) {
             val obj = JSONObject().apply {

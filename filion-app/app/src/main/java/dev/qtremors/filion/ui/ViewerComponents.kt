@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -157,6 +158,7 @@ fun ModelDetailsSheet(
     @Suppress("DEPRECATION")
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val resources = LocalResources.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val haptics = rememberFilionHaptics()
@@ -267,7 +269,7 @@ fun ModelDetailsSheet(
                             clipboard.setClipEntry(
                                 ClipEntry(ClipData.newPlainText(displayName, readableLocation))
                             )
-                            context.showFilionToast(context.getString(R.string.copied_to_clipboard))
+                            context.showFilionToast(resources.getString(R.string.copied_to_clipboard))
                         }
                     },
                     shapes = expressiveSegmentedShapes(index = metaIdx, count = metaCount),

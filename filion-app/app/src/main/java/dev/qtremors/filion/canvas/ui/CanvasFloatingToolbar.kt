@@ -152,7 +152,11 @@ fun CanvasFloatingToolbar(
             isSelected = currentTool == CanvasTool.ERASER,
             onClick = {
                 CanvasHaptics.performTap(haptic, hapticsLevel)
-                onSelectTool(CanvasTool.ERASER)
+                if (currentTool == CanvasTool.ERASER) {
+                    onOpenPanel(CanvasPanelType.ERASER)
+                } else {
+                    onSelectTool(CanvasTool.ERASER)
+                }
             }
         )
 
