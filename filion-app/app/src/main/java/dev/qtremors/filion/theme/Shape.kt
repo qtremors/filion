@@ -24,6 +24,8 @@ fun expressiveSegmentedShapes(index: Int, count: Int): ListItemShapes {
     )
 }
 
+val FieldShape = RoundedCornerShape(16.dp)
+
 val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),

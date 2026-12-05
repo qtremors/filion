@@ -184,4 +184,29 @@ class FilionPreferencesTest {
         assertEquals(1, remaining.size)
         assertEquals("Car.glb", remaining.first().displayName)
     }
+
+    @Test
+    fun `canvas preferences default properly persist and recover from invalid values`() {
+        assertEquals(CanvasHapticsLevel.FULL, preferences.canvasHapticsLevel)
+        assertTrue(preferences.canvasPinTopToolbar)
+        assertTrue(preferences.canvasProgressiveBlur)
+        assertFalse(preferences.canvasStylusOnlyMode)
+
+        preferences.canvasHapticsLevel = CanvasHapticsLevel.MINIMAL
+        preferences.canvasPinTopToolbar = false
+        preferences.canvasProgressiveBlur = false
+        preferences.canvasStylusOnlyMode = true
+
+        val restored = FilionPreferences(context)
+        assertEquals(CanvasHapticsLevel.MINIMAL, restored.canvasHapticsLevel)
+        assertFalse(restored.canvasPinTopToolbar)
+        assertFalse(restored.canvasProgressiveBlur)
+        assertTrue(restored.canvasStylusOnlyMode)
+
+        context.getSharedPreferences("filion_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("canvas_haptics_level", "INVALID")
+            .commit()
+        assertEquals(CanvasHapticsLevel.FULL, restored.canvasHapticsLevel)
+    }
 }

@@ -12,7 +12,22 @@ private const val KEY_FOLDERS = "scanned_folders"
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_DYNAMIC_COLOR = "dynamic_color"
 private const val KEY_RECENT_MODELS = "recent_models"
+private const val KEY_CANVAS_HAPTICS = "canvas_haptics_level"
+private const val KEY_CANVAS_PIN_TOP_BAR = "canvas_pin_top_toolbar"
+private const val KEY_CANVAS_PROGRESSIVE_BLUR = "canvas_progressive_blur"
+private const val KEY_CANVAS_STYLUS_ONLY = "canvas_stylus_only"
 private const val MAX_RECENT_MODELS = 15
+
+enum class CanvasHapticsLevel {
+    OFF,
+    MINIMAL,
+    FULL;
+
+    companion object {
+        fun fromStoredValue(value: String?): CanvasHapticsLevel =
+            entries.firstOrNull { it.name == value } ?: FULL
+    }
+}
 
 enum class ThemeMode {
     SYSTEM,
@@ -103,6 +118,30 @@ class FilionPreferences(context: Context) {
         get() = preferences.getBoolean(KEY_DYNAMIC_COLOR, true)
         set(value) {
             preferences.edit { putBoolean(KEY_DYNAMIC_COLOR, value) }
+        }
+
+    var canvasHapticsLevel: CanvasHapticsLevel
+        get() = CanvasHapticsLevel.fromStoredValue(preferences.getString(KEY_CANVAS_HAPTICS, null))
+        set(value) {
+            preferences.edit { putString(KEY_CANVAS_HAPTICS, value.name) }
+        }
+
+    var canvasPinTopToolbar: Boolean
+        get() = preferences.getBoolean(KEY_CANVAS_PIN_TOP_BAR, true)
+        set(value) {
+            preferences.edit { putBoolean(KEY_CANVAS_PIN_TOP_BAR, value) }
+        }
+
+    var canvasProgressiveBlur: Boolean
+        get() = preferences.getBoolean(KEY_CANVAS_PROGRESSIVE_BLUR, true)
+        set(value) {
+            preferences.edit { putBoolean(KEY_CANVAS_PROGRESSIVE_BLUR, value) }
+        }
+
+    var canvasStylusOnlyMode: Boolean
+        get() = preferences.getBoolean(KEY_CANVAS_STYLUS_ONLY, false)
+        set(value) {
+            preferences.edit { putBoolean(KEY_CANVAS_STYLUS_ONLY, value) }
         }
 
     fun folders(): List<Uri> = preferences

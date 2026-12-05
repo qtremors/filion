@@ -10,6 +10,7 @@ import dev.qtremors.filion.canvas.drawing.CanvasProjectSnapshot
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
@@ -25,7 +26,8 @@ enum class CanvasPanelType {
     SHAPE,
     ARROW,
     TEXT_OPTIONS,
-    BACKGROUND
+    BACKGROUND,
+    SETTINGS
 }
 
 /**
@@ -52,6 +54,9 @@ class CanvasState(
 
     var strokes by mutableStateOf<List<CanvasStroke>>(emptyList())
     var activeStrokePoints by mutableStateOf<List<Offset>>(emptyList())
+    var activeStylusPoints by mutableStateOf<List<CanvasStylusPoint>>(emptyList())
+    var isCurrentStrokeStylus by mutableStateOf(false)
+    var isActivelyDrawing by mutableStateOf(false)
     var textItems by mutableStateOf<List<CanvasTextItem>>(emptyList())
     var selectedTextId by mutableStateOf<Long?>(null)
 
@@ -68,6 +73,8 @@ class CanvasState(
     var editingTextItem by mutableStateOf<CanvasTextItem?>(null)
     var showAddTextDialog by mutableStateOf(false)
 
+    private var preStylusEraserTool: CanvasTool = CanvasTool.PEN
+
     var onChangeListener: (() -> Unit)? = null
 
     private fun notifyChanged() {
@@ -76,8 +83,31 @@ class CanvasState(
         onChangeListener?.invoke()
     }
 
+    fun selectTool(tool: CanvasTool) {
+        if (tool != CanvasTool.ERASER) {
+            preStylusEraserTool = tool
+        }
+        activeTool = tool
+        closePanels()
+    }
+
+    fun toggleStylusEraser() {
+        if (activeTool == CanvasTool.ERASER) {
+            activeTool = preStylusEraserTool
+        } else {
+            preStylusEraserTool = activeTool
+            activeTool = CanvasTool.ERASER
+        }
+        closePanels()
+    }
+
     fun commitCurrentStroke() {
-        if (activeStrokePoints.isEmpty()) return
+        isActivelyDrawing = false
+        if (activeStrokePoints.isEmpty()) {
+            activeStylusPoints = emptyList()
+            isCurrentStrokeStylus = false
+            return
+        }
         val effectiveWidth = when (activeTool) {
             CanvasTool.ARROW -> arrowWidth
             CanvasTool.SHAPE -> shapeStrokeWidth
@@ -91,16 +121,23 @@ class CanvasState(
             penStyle = penStyle,
             shapeType = shapeType,
             isFilled = shapeFilled,
-            alpha = if (activeTool == CanvasTool.HIGHLIGHTER) 0.4f else 1f
+            alpha = if (activeTool == CanvasTool.HIGHLIGHTER) 0.4f else 1f,
+            stylusPoints = if (isCurrentStrokeStylus) activeStylusPoints else emptyList(),
+            isFromStylus = isCurrentStrokeStylus && activeStylusPoints.isNotEmpty()
         )
         strokes = strokes + stroke
         activeStrokePoints = emptyList()
+        activeStylusPoints = emptyList()
+        isCurrentStrokeStylus = false
         history.record(CanvasAction.AddStroke(stroke))
         notifyChanged()
     }
 
     fun cancelCurrentStroke() {
+        isActivelyDrawing = false
         activeStrokePoints = emptyList()
+        activeStylusPoints = emptyList()
+        isCurrentStrokeStylus = false
     }
 
     fun eraseStrokesAt(worldPoint: Offset, radius: Float = 24f): Boolean {
@@ -157,6 +194,20 @@ class CanvasState(
         textItems = textItems.map { if (it.id == updated.id) updated else it }
         history.record(CanvasAction.EditText(old, updated))
         notifyChanged()
+    }
+
+    fun moveTextPreview(id: Long, newPosition: Offset) {
+        textItems = textItems.map { item ->
+            if (item.id == id) item.copy(position = newPosition) else item
+        }
+    }
+
+    fun commitTextMove(id: Long, originalItem: CanvasTextItem) {
+        val current = textItems.find { it.id == id } ?: return
+        if (current.position != originalItem.position) {
+            history.record(CanvasAction.EditText(originalItem, current))
+            notifyChanged()
+        }
     }
 
     fun removeText(id: Long) {
@@ -225,9 +276,23 @@ class CanvasState(
         strokes = emptyList()
         textItems = emptyList()
         activeStrokePoints = emptyList()
+        activeStylusPoints = emptyList()
+        isCurrentStrokeStylus = false
+        isActivelyDrawing = false
         selectedTextId = null
         underlayImage = null
         notifyChanged()
+    }
+
+    fun applyViewportTransform(centroid: Offset, pan: Offset, zoom: Float) {
+        val prevScale = zoomScale
+        val newScale = (prevScale * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val worldCentroidX = (centroid.x - panOffset.x) / prevScale
+        val worldCentroidY = (centroid.y - panOffset.y) / prevScale
+        val newOffsetX = centroid.x - worldCentroidX * newScale + pan.x
+        val newOffsetY = centroid.y - worldCentroidY * newScale + pan.y
+        zoomScale = newScale
+        panOffset = Offset(newOffsetX, newOffsetY)
     }
 
     fun resetZoomAndPan() {
@@ -248,25 +313,27 @@ class CanvasState(
         strokes = strokes.map { stroke ->
             stroke.copy(color = invertToneIfMonochrome(stroke.color))
         }
-        textItems = textItems.map { textItem ->
-            textItem.copy(color = invertToneIfMonochrome(textItem.color))
+        textItems = textItems.map { item ->
+            item.copy(color = invertToneIfMonochrome(item.color))
         }
         activeColor = invertToneIfMonochrome(activeColor)
         notifyChanged()
     }
 
-    private fun invertToneIfMonochrome(c: Color): Color {
-        val r = c.red
-        val g = c.green
-        val b = c.blue
-        val delta = maxOf(r, g, b) - minOf(r, g, b)
-        // Invert only if color is monochromatic/grayscale (delta < 0.15f)
-        return if (delta < 0.15f) {
-            if (c == Color.Black) Color.White
-            else if (c == Color.White) Color.Black
-            else Color(1f - r, 1f - g, 1f - b, c.alpha)
+    private fun invertToneIfMonochrome(color: Color): Color {
+        val maxChannel = maxOf(color.red, color.green, color.blue)
+        val minChannel = minOf(color.red, color.green, color.blue)
+        val isMonochrome = (maxChannel - minChannel) < 0.15f
+        return if (isMonochrome) {
+            val lum = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
+            if (lum < 0.5f) Color.White else Color.Black
         } else {
-            c
+            color
         }
+    }
+
+    companion object {
+        const val MIN_ZOOM = 0.25f
+        const val MAX_ZOOM = 6f
     }
 }

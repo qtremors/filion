@@ -2,7 +2,7 @@
 
 > Architecture, implementation notes, conventions, and verification guidance for Filion development.
 
-**Version:** 0.1.5 | **Last Updated:** 2026-12-03
+**Version:** 0.1.6 | **Last Updated:** 2026-12-05
 **Scope:** Internal development, 3D rendering architecture, UI paradigms, testing, and release maintenance.
 
 ---
@@ -59,13 +59,13 @@ graph TD
 
 | Area | Technology |
 |------|------------|
-| Language and toolchain | Kotlin 2.4.10, Java 21 Gradle daemon, JVM 11 bytecode target, Gradle 9.5.0, Android Gradle Plugin 9.3.1 |
+| Language and toolchain | Kotlin 2.4.21, Java 21 Gradle daemon, JVM 11 bytecode target, Gradle 9.8.2, Android Gradle Plugin 9.5.3 |
 | Android platform | compileSdk/targetSdk 37, minSdk 30, AndroidX Core KTX, Lifecycle Runtime KTX, Activity Compose |
-| UI and Design | Jetpack Compose BOM 2026.08.00, Material 3 1.5.0-alpha26, Material Icons Extended |
-| 3D Graphics & Engine | Google Filament 1.72.0 (filament-android, gltfio-android, utils) and SceneView 4.18.0 |
+| UI and Design | Jetpack Compose BOM 2026.09.00, Material 3 1.5.0, Material Icons Extended |
+| 3D Graphics & Engine | Google Filament 1.77.1 (filament-android, gltfio-android, utils) and SceneView 4.52.0 |
 | State and concurrency | Kotlin Coroutines Android 1.11.0, StateFlow, immutable data models |
 | Persistence | SharedPreferences (FilionPreferences) for themes and persisted SAF folder tree URIs |
-| Verification & Testing | JUnit 4, Robolectric 4.16.1 (SDK 34), custom Gradle build-logic conventions |
+| Verification & Testing | JUnit 4, Robolectric 4.18.1 (SDK 34), custom Gradle build-logic conventions |
 
 Versions are centralized in [filion-app/gradle/libs.versions.toml](file:///x:/Github/filion/filion-app/gradle/libs.versions.toml).
 
@@ -165,14 +165,14 @@ Filion does not rely on direct filesystem file paths (`/storage/emulated/0/...`)
 | **Compile SDK** | 37 |
 | **Target SDK** | 37 |
 | **Min SDK** | 30 |
-| **Version Code** | 15 |
-| **Version Name** | `0.1.5` |
+| **Version Code** | 16 |
+| **Version Name** | `0.1.6` |
 | **Java Target** | JVM 11 |
-| **Gradle Version** | 9.5.0 |
+| **Gradle Version** | 9.8.2 |
 | **Gradle JVM** | JDK 21 |
-| **Kotlin Version** | 2.4.10 |
-| **AGP Version** | 9.3.1 |
-| **Compose BOM** | 2026.08.00 |
+| **Kotlin Version** | 2.4.21 |
+| **AGP Version** | 9.5.3 |
+| **Compose BOM** | 2026.09.00 |
 
 ---
 
@@ -230,11 +230,11 @@ Run commands from `filion-app/` with JDK 21 and Android SDK 37 installed. Use `g
 
 When running `./gradlew :app:assembleRelease`, the build produces optimized split APKs:
 
-- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.5-arm64-v8a.apk`
-- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.5-armeabi-v7a.apk`
-- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.5-x86_64.apk`
-- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.5-x86.apk`
-- **Universal:** `app/build/outputs/apk/release/Filion-0.1.5.apk`
+- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.6-arm64-v8a.apk`
+- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.6-armeabi-v7a.apk`
+- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.6-x86_64.apk`
+- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.6-x86.apk`
+- **Universal:** `app/build/outputs/apk/release/Filion-0.1.6.apk`
 
 ---
 

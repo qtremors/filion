@@ -11,6 +11,7 @@ import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasFontStyle
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
@@ -157,6 +158,7 @@ object CanvasProjectHelper {
             sObj.put("shapeType", stroke.shapeType.name)
             sObj.put("isFilled", stroke.isFilled)
             sObj.put("alpha", stroke.alpha.toDouble())
+            sObj.put("isFromStylus", stroke.isFromStylus)
 
             val ptsArray = JSONArray()
             for (pt in stroke.points) {
@@ -166,6 +168,20 @@ object CanvasProjectHelper {
                 ptsArray.put(ptArr)
             }
             sObj.put("points", ptsArray)
+
+            if (stroke.stylusPoints.isNotEmpty()) {
+                val stylusArray = JSONArray()
+                for (sp in stroke.stylusPoints) {
+                    val spArr = JSONArray()
+                    spArr.put(sp.offset.x.toDouble())
+                    spArr.put(sp.offset.y.toDouble())
+                    spArr.put(sp.pressure.toDouble())
+                    spArr.put(sp.tilt.toDouble())
+                    spArr.put(sp.orientation.toDouble())
+                    stylusArray.put(spArr)
+                }
+                sObj.put("stylusPoints", stylusArray)
+            }
             strokesArray.put(sObj)
         }
         root.put("strokes", strokesArray)
@@ -216,6 +232,7 @@ object CanvasProjectHelper {
                 val shapeType = runCatching { CanvasShapeType.valueOf(shapeStr) }.getOrDefault(CanvasShapeType.RECTANGLE)
                 val isFilled = sObj.optBoolean("isFilled", false)
                 val alpha = sObj.optDouble("alpha", 1.0).toFloat()
+                val isFromStylus = sObj.optBoolean("isFromStylus", false)
 
                 val pts = mutableListOf<Offset>()
                 val ptsArray = sObj.optJSONArray("points")
@@ -224,6 +241,24 @@ object CanvasProjectHelper {
                         val ptArr = ptsArray.optJSONArray(p)
                         if (ptArr != null && ptArr.length() >= 2) {
                             pts.add(Offset(ptArr.optDouble(0).toFloat(), ptArr.optDouble(1).toFloat()))
+                        }
+                    }
+                }
+
+                val stylusPts = mutableListOf<CanvasStylusPoint>()
+                val stylusArray = sObj.optJSONArray("stylusPoints")
+                if (stylusArray != null) {
+                    for (p in 0 until stylusArray.length()) {
+                        val spArr = stylusArray.optJSONArray(p)
+                        if (spArr != null && spArr.length() >= 3) {
+                            stylusPts.add(
+                                CanvasStylusPoint(
+                                    offset = Offset(spArr.optDouble(0).toFloat(), spArr.optDouble(1).toFloat()),
+                                    pressure = spArr.optDouble(2, 1.0).toFloat(),
+                                    tilt = spArr.optDouble(3, 0.0).toFloat(),
+                                    orientation = spArr.optDouble(4, 0.0).toFloat()
+                                )
+                            )
                         }
                     }
                 }
@@ -238,7 +273,9 @@ object CanvasProjectHelper {
                         penStyle = penStyle,
                         shapeType = shapeType,
                         isFilled = isFilled,
-                        alpha = alpha
+                        alpha = alpha,
+                        stylusPoints = stylusPts,
+                        isFromStylus = isFromStylus && stylusPts.isNotEmpty()
                     )
                 )
             }

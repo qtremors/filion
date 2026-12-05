@@ -9,6 +9,7 @@ import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasFontStyle
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
@@ -158,5 +159,39 @@ class CanvasProjectHelperTest {
         assertNotNull(snapshot.underlayImage)
         assertEquals(50, snapshot.underlayImage?.bitmap?.width)
         assertEquals(50, snapshot.underlayImage?.bitmap?.height)
+    }
+
+    @Test
+    fun `serialize and deserialize json preserves stylus pressure and tilt points`() {
+        val stylusStroke = CanvasStroke(
+            id = 505L,
+            points = listOf(Offset(5f, 10f), Offset(25f, 30f)),
+            color = Color.Black,
+            strokeWidth = 8f,
+            tool = CanvasTool.PEN,
+            stylusPoints = listOf(
+                CanvasStylusPoint(Offset(5f, 10f), pressure = 0.35f, tilt = 0.25f, orientation = 0.1f),
+                CanvasStylusPoint(Offset(25f, 30f), pressure = 0.9f, tilt = 0.6f, orientation = 0.2f)
+            ),
+            isFromStylus = true
+        )
+
+        val json = CanvasProjectHelper.serializeToJson(
+            strokes = listOf(stylusStroke),
+            textItems = emptyList(),
+            backgroundMode = CanvasBackgroundMode.PLAIN,
+            customBackgroundColor = null,
+            isToneInverted = false,
+            hasUnderlay = false
+        )
+
+        val restored = CanvasProjectHelper.deserializeFromJson(json, underlayBitmap = null)
+        assertEquals(1, restored.strokes.size)
+        val s = restored.strokes.first()
+        assertTrue(s.isFromStylus)
+        assertEquals(2, s.stylusPoints.size)
+        assertEquals(0.35f, s.stylusPoints[0].pressure, 0.01f)
+        assertEquals(0.25f, s.stylusPoints[0].tilt, 0.01f)
+        assertEquals(0.9f, s.stylusPoints[1].pressure, 0.01f)
     }
 }

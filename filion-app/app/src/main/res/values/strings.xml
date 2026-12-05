@@ -209,4 +209,18 @@
     <string name="canvas_font_cursive">Script</string>
     <string name="canvas_font_serif">Serif</string>
     <string name="canvas_font_mono">Mono</string>
+    <string name="section_canvas">Canvas</string>
+    <string name="canvas_options">Canvas Options</string>
+    <string name="canvas_haptics">Haptics</string>
+    <string name="canvas_haptics_off">Off</string>
+    <string name="canvas_haptics_minimal">Light</string>
+    <string name="canvas_haptics_full">Full</string>
+    <string name="canvas_pin_top_bar">Pin Top Bar</string>
+    <string name="canvas_pin_top_bar_description">Keep the top toolbar visible while drawing</string>
+    <string name="canvas_edge_blur">Edge Blur</string>
+    <string name="canvas_edge_blur_description">Blur canvas edges behind floating toolbars</string>
+    <string name="canvas_stylus_only">Stylus-Only Drawing</string>
+    <string name="canvas_stylus_only_description">Ignore finger strokes while keeping pan and zoom</string>
+    <string name="canvas_project_export_failed">Export failed</string>
+    <string name="canvas_project_import_failed">Import failed</string>
 </resources>

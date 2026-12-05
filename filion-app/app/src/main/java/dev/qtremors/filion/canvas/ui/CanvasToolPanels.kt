@@ -29,10 +29,14 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -60,7 +64,24 @@ import dev.qtremors.filion.canvas.model.CanvasFontStyle
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.PenStyle
+import dev.qtremors.filion.theme.FieldShape
 import dev.qtremors.filion.ui.ExpressiveSwitch
+
+@Suppress("DEPRECATION")
+@Composable
+private fun CanvasSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    Slider(
+        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        modifier = modifier
+    )
+}
 
 @Composable
 fun CanvasWidthPanel(
@@ -121,7 +142,7 @@ fun CanvasWidthPanel(
                     }
                 }
 
-                Slider(
+                CanvasSlider(
                     value = strokeWidth,
                     onValueChange = onStrokeWidthChange,
                     valueRange = 1f..50f,
@@ -302,7 +323,7 @@ fun CanvasShapePanel(
                     }
                 }
 
-                Slider(
+                CanvasSlider(
                     value = shapeStrokeWidth,
                     onValueChange = onShapeStrokeWidthChange,
                     valueRange = 1f..40f,
@@ -387,7 +408,7 @@ fun CanvasArrowPanel(
                     }
                 }
 
-                Slider(
+                CanvasSlider(
                     value = arrowWidth,
                     onValueChange = onArrowWidthChange,
                     valueRange = 1f..40f,
@@ -398,6 +419,7 @@ fun CanvasArrowPanel(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CanvasTextInputDialog(
     initialText: String = "",
@@ -427,6 +449,7 @@ fun CanvasTextInputDialog(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = { Text(stringResource(R.string.canvas_text_hint)) },
+                shape = FieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
@@ -440,19 +463,24 @@ fun CanvasTextInputDialog(
                     if (text.isNotBlank()) {
                         onConfirm(text.trim())
                     }
-                }
+                },
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(android.R.string.ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text(stringResource(R.string.canvas_cancel))
             }
         }
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CanvasTextOptionsPanel(
     selectedItem: CanvasTextItem,
@@ -520,10 +548,16 @@ fun CanvasTextOptionsPanel(
                             )
                         }
 
-                        TextButton(onClick = onEdit) {
+                        TextButton(
+                            onClick = onEdit,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Text(stringResource(R.string.canvas_text_edit))
                         }
-                        IconButton(onClick = onDelete) {
+                        IconButton(
+                            onClick = onDelete,
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = stringResource(R.string.canvas_text_delete),
@@ -533,7 +567,7 @@ fun CanvasTextOptionsPanel(
                     }
                 }
 
-                Slider(
+                CanvasSlider(
                     value = selectedItem.fontSizeSp,
                     onValueChange = onFontSizeChange,
                     valueRange = 12f..72f,

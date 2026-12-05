@@ -145,6 +145,10 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
             var dynamicColor by remember { mutableStateOf(preferences.dynamicColor) }
+            var canvasHapticsLevel by remember { mutableStateOf(preferences.canvasHapticsLevel) }
+            var canvasPinTopToolbar by remember { mutableStateOf(preferences.canvasPinTopToolbar) }
+            var canvasProgressiveBlur by remember { mutableStateOf(preferences.canvasProgressiveBlur) }
+            var canvasStylusOnlyMode by remember { mutableStateOf(preferences.canvasStylusOnlyMode) }
             val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val systemDark = isSystemInDarkTheme()
 
@@ -301,7 +305,27 @@ class MainActivity : ComponentActivity() {
                     ) { screen ->
                         when (screen) {
                             ActiveScreen.Canvas -> CanvasScreen(
-                                onNavigateBack = { destinationStack = destinationStack.pop() }
+                                onNavigateBack = { destinationStack = destinationStack.pop() },
+                                hapticsLevel = canvasHapticsLevel,
+                                onHapticsLevelChange = { level ->
+                                    preferences.canvasHapticsLevel = level
+                                    canvasHapticsLevel = level
+                                },
+                                pinTopToolbar = canvasPinTopToolbar,
+                                onPinTopToolbarChange = { pinned ->
+                                    preferences.canvasPinTopToolbar = pinned
+                                    canvasPinTopToolbar = pinned
+                                },
+                                progressiveBlur = canvasProgressiveBlur,
+                                onProgressiveBlurChange = { enabled ->
+                                    preferences.canvasProgressiveBlur = enabled
+                                    canvasProgressiveBlur = enabled
+                                },
+                                stylusOnlyMode = canvasStylusOnlyMode,
+                                onStylusOnlyModeChange = { enabled ->
+                                    preferences.canvasStylusOnlyMode = enabled
+                                    canvasStylusOnlyMode = enabled
+                                }
                             )
                             is ActiveScreen.Viewer -> ModelViewerScreen(
                                 reference = screen.target.uri.toString(),
@@ -339,13 +363,37 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                                 AppDestination.CANVAS -> CanvasScreen(
-                                    onNavigateBack = { destinationStack = destinationStack.pop() }
+                                    onNavigateBack = { destinationStack = destinationStack.pop() },
+                                    hapticsLevel = canvasHapticsLevel,
+                                    onHapticsLevelChange = { level ->
+                                        preferences.canvasHapticsLevel = level
+                                        canvasHapticsLevel = level
+                                    },
+                                    pinTopToolbar = canvasPinTopToolbar,
+                                    onPinTopToolbarChange = { pinned ->
+                                        preferences.canvasPinTopToolbar = pinned
+                                        canvasPinTopToolbar = pinned
+                                    },
+                                    progressiveBlur = canvasProgressiveBlur,
+                                    onProgressiveBlurChange = { enabled ->
+                                        preferences.canvasProgressiveBlur = enabled
+                                        canvasProgressiveBlur = enabled
+                                    },
+                                    stylusOnlyMode = canvasStylusOnlyMode,
+                                    onStylusOnlyModeChange = { enabled ->
+                                        preferences.canvasStylusOnlyMode = enabled
+                                        canvasStylusOnlyMode = enabled
+                                    }
                                 )
                                 AppDestination.SETTINGS -> SettingsScreen(
                                     themeMode = themeMode,
                                     dynamicColor = dynamicColor,
                                     dynamicColorAvailable = dynamicColorAvailable,
                                     folders = savedFolderItems,
+                                    canvasHapticsLevel = canvasHapticsLevel,
+                                    canvasPinTopToolbar = canvasPinTopToolbar,
+                                    canvasProgressiveBlur = canvasProgressiveBlur,
+                                    canvasStylusOnlyMode = canvasStylusOnlyMode,
                                     onThemeModeChange = { mode ->
                                         preferences.themeMode = mode
                                         themeMode = mode
@@ -353,6 +401,22 @@ class MainActivity : ComponentActivity() {
                                     onDynamicColorChange = { enabled ->
                                         preferences.dynamicColor = enabled
                                         dynamicColor = enabled
+                                    },
+                                    onCanvasHapticsLevelChange = { level ->
+                                        preferences.canvasHapticsLevel = level
+                                        canvasHapticsLevel = level
+                                    },
+                                    onCanvasPinTopToolbarChange = { pinned ->
+                                        preferences.canvasPinTopToolbar = pinned
+                                        canvasPinTopToolbar = pinned
+                                    },
+                                    onCanvasProgressiveBlurChange = { enabled ->
+                                        preferences.canvasProgressiveBlur = enabled
+                                        canvasProgressiveBlur = enabled
+                                    },
+                                    onCanvasStylusOnlyModeChange = { enabled ->
+                                        preferences.canvasStylusOnlyMode = enabled
+                                        canvasStylusOnlyMode = enabled
                                     },
                                     onAddFolder = { folderPickerLauncher.launch(null) },
                                     onRemoveFolder = { uri ->

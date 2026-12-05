@@ -1,6 +1,15 @@
 package dev.qtremors.filion.canvas.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.BitmapFactory
+import android.os.PowerManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,50 +30,55 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
-import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
-import dev.qtremors.filion.canvas.model.CanvasTool
-import dev.qtremors.filion.canvas.state.CanvasPanelType
-import dev.qtremors.filion.canvas.state.CanvasState
-import dev.qtremors.filion.ui.FilionScreenScaffold
-
-import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import dev.qtremors.filion.canvas.drawing.CanvasProjectHelper
+import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 import dev.qtremors.filion.canvas.persistence.CanvasPersistence
+import dev.qtremors.filion.canvas.state.CanvasPanelType
+import dev.qtremors.filion.canvas.state.CanvasState
+import dev.qtremors.filion.settings.CanvasHapticsLevel
+import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.showFilionToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CanvasScreen(
     onNavigateBack: () -> Unit,
+    hapticsLevel: CanvasHapticsLevel = CanvasHapticsLevel.FULL,
+    onHapticsLevelChange: (CanvasHapticsLevel) -> Unit = {},
+    pinTopToolbar: Boolean = true,
+    onPinTopToolbarChange: (Boolean) -> Unit = {},
+    progressiveBlur: Boolean = true,
+    onProgressiveBlurChange: (Boolean) -> Unit = {},
+    stylusOnlyMode: Boolean = false,
+    onStylusOnlyModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -74,6 +88,26 @@ fun CanvasScreen(
     val state = remember { CanvasState(initialColor = initialColor) }
 
     var pendingTextPosition by remember { mutableStateOf<Offset?>(null) }
+
+    // Pause AGSL progressive blur when system Power Save mode is active
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    var isPowerSaveMode by remember(powerManager) {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
+    }
+    DisposableEffect(context, powerManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                isPowerSaveMode = powerManager?.isPowerSaveMode == true
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 
     // Auto-restore persisted state on launch
     LaunchedEffect(Unit) {
@@ -147,7 +181,10 @@ fun CanvasScreen(
                 if (result.isSuccess) {
                     context.showFilionToast(context.getString(R.string.canvas_project_exported))
                 } else {
-                    context.showFilionToast(result.exceptionOrNull()?.message ?: "Export failed")
+                    context.showFilionToast(
+                        result.exceptionOrNull()?.message
+                            ?: context.getString(R.string.canvas_project_export_failed)
+                    )
                 }
             }
         }
@@ -167,7 +204,10 @@ fun CanvasScreen(
                         context.showFilionToast(context.getString(R.string.canvas_project_imported))
                     }
                 } else {
-                    context.showFilionToast(result.exceptionOrNull()?.message ?: "Import failed")
+                    context.showFilionToast(
+                        result.exceptionOrNull()?.message
+                            ?: context.getString(R.string.canvas_project_import_failed)
+                    )
                 }
             }
         }
@@ -180,6 +220,8 @@ fun CanvasScreen(
     } else {
         Color.Black.copy(alpha = 0.18f)
     }
+    val topToolbarVisible = pinTopToolbar || !state.isActivelyDrawing
+    val blurActive = progressiveBlur && !isPowerSaveMode
 
     BackHandler {
         when {
@@ -198,18 +240,24 @@ fun CanvasScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Edge-to-edge drawing viewport
+            // Edge-to-edge drawing viewport with AGSL progressive edge blur behind chrome
             CanvasViewport(
                 state = state,
                 surfaceColor = surfaceColor,
                 patternColor = patternColor,
+                hapticsLevel = hapticsLevel,
+                stylusOnlyMode = stylusOnlyMode,
                 onTapEmptyForText = { worldPoint ->
                     pendingTextPosition = worldPoint
                     state.showAddTextDialog = true
-                }
+                },
+                onStylusButtonPressed = {
+                    state.toggleStylusEraser()
+                },
+                modifier = Modifier.progressiveEdgeBlur(enabled = blurActive)
             )
 
-            // Progressive soft edge gradient overlays behind floating chrome
+            // Soft gradient scrims behind floating chrome
             ProgressiveEdgeOverlay(
                 direction = EdgeDirection.TOP,
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -221,6 +269,7 @@ fun CanvasScreen(
 
             // Top Floating Toolbar overlay
             CanvasTopToolbar(
+                visible = topToolbarVisible,
                 onNavigateBack = onNavigateBack,
                 canUndo = state.canUndo,
                 onUndo = { state.undo() },
@@ -228,6 +277,9 @@ fun CanvasScreen(
                 onRedo = { state.redo() },
                 onToggleBackgroundPanel = {
                     state.togglePanel(CanvasPanelType.BACKGROUND)
+                },
+                onToggleSettingsPanel = {
+                    state.togglePanel(CanvasPanelType.SETTINGS)
                 },
                 canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty() || state.underlayImage != null,
                 onClear = {
@@ -253,12 +305,13 @@ fun CanvasScreen(
                 onToggleMenu = {
                     state.isTopMenuOpen = !state.isTopMenuOpen
                 },
+                hapticsLevel = hapticsLevel,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
             // Reset Zoom Floating Button
             AnimatedVisibility(
-                visible = state.zoomScale != 1f || state.panOffset != Offset.Zero,
+                visible = (state.zoomScale != 1f || state.panOffset != Offset.Zero) && topToolbarVisible,
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut(),
                 modifier = Modifier
@@ -268,7 +321,7 @@ fun CanvasScreen(
             ) {
                 FilledTonalButton(
                     onClick = { state.resetZoomAndPan() },
-                    shape = RoundedCornerShape(16.dp)
+                    shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(16.dp))
                 ) {
                     Icon(
                         imageVector = Icons.Default.RestartAlt,
@@ -292,7 +345,6 @@ fun CanvasScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Secondary tool panels
                 CanvasWidthPanel(
                     strokeWidth = state.strokeWidth,
                     onStrokeWidthChange = { state.strokeWidth = it },
@@ -363,12 +415,23 @@ fun CanvasScreen(
                     visible = state.activePanel == CanvasPanelType.BACKGROUND
                 )
 
-                // Primary Bottom Floating Toolbar (collapsible / expandable)
+                CanvasSettingsPanel(
+                    hapticsLevel = hapticsLevel,
+                    onHapticsLevelChange = onHapticsLevelChange,
+                    pinTopToolbar = pinTopToolbar,
+                    onPinTopToolbarChange = onPinTopToolbarChange,
+                    progressiveBlur = progressiveBlur,
+                    onProgressiveBlurChange = onProgressiveBlurChange,
+                    stylusOnlyMode = stylusOnlyMode,
+                    onStylusOnlyModeChange = onStylusOnlyModeChange,
+                    visible = state.activePanel == CanvasPanelType.SETTINGS
+                )
+
+                // Primary Bottom Expressive Floating Toolbar
                 CanvasFloatingToolbar(
                     currentTool = state.activeTool,
                     onSelectTool = { tool ->
-                        state.activeTool = tool
-                        state.closePanels()
+                        state.selectTool(tool)
                     },
                     activeColor = state.activeColor,
                     onOpenPanel = { panel ->
@@ -378,7 +441,8 @@ fun CanvasScreen(
                     isExpanded = state.isToolbarExpanded,
                     onToggleExpand = {
                         state.isToolbarExpanded = !state.isToolbarExpanded
-                    }
+                    },
+                    hapticsLevel = hapticsLevel
                 )
             }
 
@@ -396,7 +460,8 @@ fun CanvasScreen(
                                 scope.launch {
                                     CanvasPersistence.clear(context)
                                 }
-                            }
+                            },
+                            shapes = ButtonDefaults.shapes()
                         ) {
                             Text(
                                 stringResource(R.string.canvas_clear_confirm_action),
@@ -405,7 +470,10 @@ fun CanvasScreen(
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { state.showClearDialog = false }) {
+                        TextButton(
+                            onClick = { state.showClearDialog = false },
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Text(stringResource(R.string.canvas_cancel))
                         }
                     }

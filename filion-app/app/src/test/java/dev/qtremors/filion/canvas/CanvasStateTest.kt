@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import dev.qtremors.filion.canvas.drawing.CanvasProjectSnapshot
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasShapeType
+import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.state.CanvasState
@@ -202,5 +203,73 @@ class CanvasStateTest {
         assertTrue(state.isToneInverted)
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
+    }
+
+    @Test
+    fun `applyViewportTransform anchors zoom around pinch centroid`() {
+        val state = CanvasState()
+        val centroid = Offset(200f, 300f)
+
+        state.applyViewportTransform(centroid = centroid, pan = Offset.Zero, zoom = 2f)
+
+        assertEquals(2f, state.zoomScale, 0.001f)
+        // World point (200, 300) should still map to screen (200, 300)
+        val screenX = 200f * state.zoomScale + state.panOffset.x
+        val screenY = 300f * state.zoomScale + state.panOffset.y
+        assertEquals(centroid.x, screenX, 0.01f)
+        assertEquals(centroid.y, screenY, 0.01f)
+    }
+
+    @Test
+    fun `toggleStylusEraser switches to eraser and restores previous tool`() {
+        val state = CanvasState()
+        state.selectTool(CanvasTool.HIGHLIGHTER)
+        assertEquals(CanvasTool.HIGHLIGHTER, state.activeTool)
+
+        state.toggleStylusEraser()
+        assertEquals(CanvasTool.ERASER, state.activeTool)
+
+        state.toggleStylusEraser()
+        assertEquals(CanvasTool.HIGHLIGHTER, state.activeTool)
+    }
+
+    @Test
+    fun `commitCurrentStroke preserves stylus points and clears active buffers`() {
+        val state = CanvasState()
+        state.isCurrentStrokeStylus = true
+        state.isActivelyDrawing = true
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(20f, 20f))
+        state.activeStylusPoints = listOf(
+            CanvasStylusPoint(Offset(0f, 0f), pressure = 0.4f, tilt = 0.2f),
+            CanvasStylusPoint(Offset(20f, 20f), pressure = 0.9f, tilt = 0.5f)
+        )
+
+        state.commitCurrentStroke()
+
+        assertFalse(state.isActivelyDrawing)
+        assertFalse(state.isCurrentStrokeStylus)
+        assertTrue(state.activeStylusPoints.isEmpty())
+        assertEquals(1, state.strokes.size)
+        val committed = state.strokes.first()
+        assertTrue(committed.isFromStylus)
+        assertEquals(2, committed.stylusPoints.size)
+        assertEquals(0.4f, committed.stylusPoints[0].pressure, 0.01f)
+    }
+
+    @Test
+    fun `moveTextPreview and commitTextMove record a single undo step`() {
+        val state = CanvasState()
+        state.addText("Label", Offset(10f, 10f))
+        val original = state.textItems.first()
+
+        state.moveTextPreview(original.id, Offset(30f, 40f))
+        state.moveTextPreview(original.id, Offset(80f, 90f))
+        state.commitTextMove(original.id, original)
+
+        assertEquals(Offset(80f, 90f), state.textItems.first().position)
+
+        // Single undo restores the original pre-drag position
+        state.undo()
+        assertEquals(Offset(10f, 10f), state.textItems.first().position)
     }
 }

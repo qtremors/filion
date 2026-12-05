@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.5
-> **Last Updated:** 2026-12-03
+> **Version:** 0.1.6
+> **Last Updated:** 2026-12-05
 
 ---
+
+## [0.1.6] - 2026-12-05
+
+- Added hardware stylus support in Canvas with pressure-sensitive stroke width, tilt opacity, hover cursor preview, eraser tip detection, and stylus button eraser toggling.
+- Added centroid-anchored pinch-to-zoom and single-undo text dragging in Canvas.
+- Added Android 13+ AGSL progressive edge blur behind floating Canvas toolbars, pausing automatically in Power Save mode.
+- Upgraded Canvas floating controls to Material 3 Expressive `HorizontalFloatingToolbar`, morphing icon buttons, rounded text inputs, and `LoadingIndicator`.
+- Added Canvas preferences in Settings and the Canvas menu for haptics intensity, top bar pinning, edge blur, and stylus-only drawing.
+- Updated Gradle to 9.8.2, AGP to 9.5.3, Kotlin to 2.4.21, Material 3 to 1.5.0, Filament to 1.77.1, SceneView to 4.52.0, Lifecycle to 2.11.1, Core KTX to 1.19.1, and Robolectric to 4.18.1.
 
 ## [0.1.5] - 2026-12-03
 

@@ -23,10 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -37,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -63,8 +68,16 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     dynamicColorAvailable: Boolean,
     folders: List<FolderItem>,
+    canvasHapticsLevel: CanvasHapticsLevel,
+    canvasPinTopToolbar: Boolean,
+    canvasProgressiveBlur: Boolean,
+    canvasStylusOnlyMode: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onCanvasHapticsLevelChange: (CanvasHapticsLevel) -> Unit,
+    onCanvasPinTopToolbarChange: (Boolean) -> Unit,
+    onCanvasProgressiveBlurChange: (Boolean) -> Unit,
+    onCanvasStylusOnlyModeChange: (Boolean) -> Unit,
     onAddFolder: () -> Unit,
     onRemoveFolder: (Uri) -> Unit,
     onOpenAbout: () -> Unit,
@@ -245,6 +258,142 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Canvas Section
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilionSectionHeader(text = stringResource(R.string.section_canvas))
+                    FilionListSurface {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.canvas_haptics),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                            ) {
+                                val levels = listOf(
+                                    CanvasHapticsLevel.OFF to stringResource(R.string.canvas_haptics_off),
+                                    CanvasHapticsLevel.MINIMAL to stringResource(R.string.canvas_haptics_minimal),
+                                    CanvasHapticsLevel.FULL to stringResource(R.string.canvas_haptics_full)
+                                )
+                                levels.forEachIndexed { index, (level, label) ->
+                                    ToggleButton(
+                                        checked = canvasHapticsLevel == level,
+                                        onCheckedChange = { onCanvasHapticsLevelChange(level) },
+                                        modifier = Modifier.weight(1f),
+                                        shapes = when (index) {
+                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                            levels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                        }
+                                    ) {
+                                        Text(label, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                    ) {
+                        SegmentedListItem(
+                            checked = canvasPinTopToolbar,
+                            onCheckedChange = onCanvasPinTopToolbarChange,
+                            shapes = expressiveSegmentedShapes(index = 0, count = 3),
+                            leadingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            content = { Text(stringResource(R.string.canvas_pin_top_bar)) },
+                            supportingContent = { Text(stringResource(R.string.canvas_pin_top_bar_description)) },
+                            trailingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    ExpressiveSwitch(
+                                        checked = canvasPinTopToolbar,
+                                        onCheckedChange = onCanvasPinTopToolbarChange
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.height(IntrinsicSize.Min)
+                        )
+
+                        SegmentedListItem(
+                            checked = canvasProgressiveBlur,
+                            onCheckedChange = onCanvasProgressiveBlurChange,
+                            shapes = expressiveSegmentedShapes(index = 1, count = 3),
+                            leadingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.BlurOn,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            content = { Text(stringResource(R.string.canvas_edge_blur)) },
+                            supportingContent = { Text(stringResource(R.string.canvas_edge_blur_description)) },
+                            trailingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    ExpressiveSwitch(
+                                        checked = canvasProgressiveBlur,
+                                        onCheckedChange = onCanvasProgressiveBlurChange
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.height(IntrinsicSize.Min)
+                        )
+
+                        SegmentedListItem(
+                            checked = canvasStylusOnlyMode,
+                            onCheckedChange = onCanvasStylusOnlyModeChange,
+                            shapes = expressiveSegmentedShapes(index = 2, count = 3),
+                            leadingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            content = { Text(stringResource(R.string.canvas_stylus_only)) },
+                            supportingContent = { Text(stringResource(R.string.canvas_stylus_only_description)) },
+                            trailingContent = {
+                                Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    ExpressiveSwitch(
+                                        checked = canvasStylusOnlyMode,
+                                        onCheckedChange = onCanvasStylusOnlyModeChange
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.height(IntrinsicSize.Min)
+                        )
                     }
                 }
             }

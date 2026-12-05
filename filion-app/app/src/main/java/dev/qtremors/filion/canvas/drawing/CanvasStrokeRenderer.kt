@@ -11,8 +11,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import dev.qtremors.filion.canvas.input.CanvasStylusHelper
 import dev.qtremors.filion.canvas.model.CanvasShapeType
 import dev.qtremors.filion.canvas.model.CanvasStroke
+import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.PenStyle
@@ -24,20 +26,45 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Renders vector strokes, shapes, and arrows on Compose DrawScope and Android Canvas.
+ * Renders vector strokes, pressure-sensitive stylus strokes, shapes, and arrows
+ * on Compose DrawScope and Android Canvas.
  */
 object CanvasStrokeRenderer {
 
     fun DrawScope.drawCommittedStroke(stroke: CanvasStroke) {
         when (stroke.tool) {
-            CanvasTool.PEN -> drawPenStroke(stroke.points, stroke.color, stroke.strokeWidth, stroke.penStyle, 1f)
-            CanvasTool.HIGHLIGHTER -> drawPenStroke(
-                stroke.points,
-                stroke.color,
-                stroke.strokeWidth * 2.5f,
-                stroke.penStyle,
-                0.35f
-            )
+            CanvasTool.PEN -> {
+                if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
+                    drawPressureSensitiveStroke(
+                        stylusPoints = stroke.stylusPoints,
+                        color = stroke.color,
+                        baseWidth = stroke.strokeWidth,
+                        penStyle = stroke.penStyle,
+                        baseAlpha = 1f
+                    )
+                } else {
+                    drawPenStroke(stroke.points, stroke.color, stroke.strokeWidth, stroke.penStyle, 1f)
+                }
+            }
+            CanvasTool.HIGHLIGHTER -> {
+                if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
+                    drawPressureSensitiveStroke(
+                        stylusPoints = stroke.stylusPoints,
+                        color = stroke.color,
+                        baseWidth = stroke.strokeWidth * 2.5f,
+                        penStyle = stroke.penStyle,
+                        baseAlpha = 0.35f
+                    )
+                } else {
+                    drawPenStroke(
+                        stroke.points,
+                        stroke.color,
+                        stroke.strokeWidth * 2.5f,
+                        stroke.penStyle,
+                        0.35f
+                    )
+                }
+            }
             CanvasTool.ARROW -> {
                 if (stroke.points.size >= 2) {
                     drawArrow(stroke.points.first(), stroke.points.last(), stroke.color, stroke.strokeWidth)
@@ -66,12 +93,26 @@ object CanvasStrokeRenderer {
         width: Float,
         penStyle: PenStyle,
         shapeType: CanvasShapeType,
-        isFilled: Boolean
+        isFilled: Boolean,
+        stylusPoints: List<CanvasStylusPoint> = emptyList(),
+        isFromStylus: Boolean = false
     ) {
         if (points.isEmpty()) return
         when (tool) {
-            CanvasTool.PEN -> drawPenStroke(points, color, width, penStyle, 1f)
-            CanvasTool.HIGHLIGHTER -> drawPenStroke(points, color, width * 2.5f, penStyle, 0.35f)
+            CanvasTool.PEN -> {
+                if (isFromStylus && stylusPoints.size >= 2) {
+                    drawPressureSensitiveStroke(stylusPoints, color, width, penStyle, 1f)
+                } else {
+                    drawPenStroke(points, color, width, penStyle, 1f)
+                }
+            }
+            CanvasTool.HIGHLIGHTER -> {
+                if (isFromStylus && stylusPoints.size >= 2) {
+                    drawPressureSensitiveStroke(stylusPoints, color, width * 2.5f, penStyle, 0.35f)
+                } else {
+                    drawPenStroke(points, color, width * 2.5f, penStyle, 0.35f)
+                }
+            }
             CanvasTool.ARROW -> {
                 if (points.size >= 2) {
                     drawArrow(points.first(), points.last(), color, width)
@@ -95,6 +136,42 @@ object CanvasStrokeRenderer {
         }
     }
 
+    private fun DrawScope.drawPressureSensitiveStroke(
+        stylusPoints: List<CanvasStylusPoint>,
+        color: Color,
+        baseWidth: Float,
+        penStyle: PenStyle,
+        baseAlpha: Float
+    ) {
+        if (stylusPoints.isEmpty()) return
+        if (stylusPoints.size == 1) {
+            val pt = stylusPoints.first()
+            val radius = CanvasStylusHelper.calculatePressureWidth(baseWidth, pt.pressure) / 2f
+            val alpha = CanvasStylusHelper.calculateTiltAlpha(pt.tilt, color.alpha * baseAlpha)
+            drawCircle(color = color.copy(alpha = alpha), radius = radius, center = pt.offset)
+            return
+        }
+
+        val styledOffsets = applyPenStyle(stylusPoints.map { it.offset }, penStyle, baseWidth)
+        for (i in 0 until stylusPoints.size - 1) {
+            val s0 = stylusPoints[i]
+            val s1 = stylusPoints[i + 1]
+            val p0 = styledOffsets[i]
+            val p1 = styledOffsets[i + 1]
+            val avgPressure = (s0.pressure + s1.pressure) / 2f
+            val avgTilt = (s0.tilt + s1.tilt) / 2f
+            val segWidth = CanvasStylusHelper.calculatePressureWidth(baseWidth, avgPressure)
+            val segAlpha = CanvasStylusHelper.calculateTiltAlpha(avgTilt, color.alpha * baseAlpha)
+            drawLine(
+                color = color.copy(alpha = segAlpha),
+                start = p0,
+                end = p1,
+                strokeWidth = segWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
     private fun DrawScope.drawPenStroke(
         points: List<Offset>,
         color: Color,
@@ -115,11 +192,7 @@ object CanvasStrokeRenderer {
             return
         }
 
-        val renderPoints = when (penStyle) {
-            PenStyle.SMOOTH -> smoothPoints(points)
-            PenStyle.ROUGH -> roughenPoints(points, width)
-            PenStyle.NORMAL -> points
-        }
+        val renderPoints = applyPenStyle(points, penStyle, width)
 
         val path = Path()
         path.moveTo(renderPoints[0].x, renderPoints[0].y)
@@ -134,6 +207,16 @@ object CanvasStrokeRenderer {
         path.lineTo(renderPoints.last().x, renderPoints.last().y)
 
         drawPath(path, color = drawColor, style = strokeStyle)
+    }
+
+    private fun applyPenStyle(
+        points: List<Offset>,
+        penStyle: PenStyle,
+        strokeWidth: Float
+    ): List<Offset> = when (penStyle) {
+        PenStyle.SMOOTH -> smoothPoints(points)
+        PenStyle.ROUGH -> roughenPoints(points, strokeWidth)
+        PenStyle.NORMAL -> points
     }
 
     private fun smoothPoints(points: List<Offset>): List<Offset> {
@@ -159,8 +242,8 @@ object CanvasStrokeRenderer {
         result.add(points.first())
         for (i in 1 until points.size - 1) {
             val pt = points[i]
-            val jx = (kotlin.math.sin(i * 12.9898) * maxJitter).toFloat()
-            val jy = (kotlin.math.cos(i * 78.233) * maxJitter).toFloat()
+            val jx = (sin(i * 12.9898) * maxJitter).toFloat()
+            val jy = (cos(i * 78.233) * maxJitter).toFloat()
             result.add(Offset(pt.x + jx, pt.y + jy))
         }
         result.add(points.last())
@@ -300,20 +383,49 @@ object CanvasStrokeRenderer {
 
             when (stroke.tool) {
                 CanvasTool.PEN, CanvasTool.HIGHLIGHTER -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = if (stroke.tool == CanvasTool.HIGHLIGHTER) stroke.strokeWidth * 2.5f else stroke.strokeWidth
-                    val path = android.graphics.Path()
-                    val pts = stroke.points
-                    path.moveTo(pts[0].x, pts[0].y)
-                    for (i in 1 until pts.size) {
-                        val prev = pts[i - 1]
-                        val curr = pts[i]
-                        val midX = (prev.x + curr.x) / 2f
-                        val midY = (prev.y + curr.y) / 2f
-                        path.quadTo(prev.x, prev.y, midX, midY)
+                    val baseWidth = if (stroke.tool == CanvasTool.HIGHLIGHTER) {
+                        stroke.strokeWidth * 2.5f
+                    } else {
+                        stroke.strokeWidth
                     }
-                    path.lineTo(pts.last().x, pts.last().y)
-                    canvas.drawPath(path, paint)
+                    if (stroke.isFromStylus && stroke.stylusPoints.size >= 2) {
+                        paint.style = Paint.Style.STROKE
+                        val styledOffsets = applyPenStyle(
+                            stroke.stylusPoints.map { it.offset },
+                            stroke.penStyle,
+                            baseWidth
+                        )
+                        for (i in 0 until stroke.stylusPoints.size - 1) {
+                            val s0 = stroke.stylusPoints[i]
+                            val s1 = stroke.stylusPoints[i + 1]
+                            val p0 = styledOffsets[i]
+                            val p1 = styledOffsets[i + 1]
+                            val avgPressure = (s0.pressure + s1.pressure) / 2f
+                            val avgTilt = (s0.tilt + s1.tilt) / 2f
+                            paint.strokeWidth = CanvasStylusHelper.calculatePressureWidth(baseWidth, avgPressure)
+                            val segAlpha = CanvasStylusHelper.calculateTiltAlpha(avgTilt, stroke.alpha)
+                            paint.alpha = (segAlpha * 255).toInt().coerceIn(0, 255)
+                            canvas.drawLine(p0.x, p0.y, p1.x, p1.y, paint)
+                        }
+                    } else if (stroke.points.size == 1) {
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(stroke.points[0].x, stroke.points[0].y, baseWidth / 2f, paint)
+                    } else {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = baseWidth
+                        val pts = applyPenStyle(stroke.points, stroke.penStyle, baseWidth)
+                        val path = android.graphics.Path()
+                        path.moveTo(pts[0].x, pts[0].y)
+                        for (i in 1 until pts.size) {
+                            val prev = pts[i - 1]
+                            val curr = pts[i]
+                            val midX = (prev.x + curr.x) / 2f
+                            val midY = (prev.y + curr.y) / 2f
+                            path.quadTo(prev.x, prev.y, midX, midY)
+                        }
+                        path.lineTo(pts.last().x, pts.last().y)
+                        canvas.drawPath(path, paint)
+                    }
                 }
                 CanvasTool.ARROW -> {
                     if (stroke.points.size >= 2) {
@@ -392,7 +504,6 @@ object CanvasStrokeRenderer {
             }
         }
 
-        // Draw text items with multi-line and font style support
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
