@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Draw
@@ -83,6 +85,11 @@ val LocalViewerMarqueeFilenames = staticCompositionLocalOf { false }
 internal fun ModelViewerTopOverlay(
     visible: Boolean,
     title: String,
+    positionLabel: String? = null,
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    onPreviousModel: (() -> Unit)? = null,
+    onNextModel: (() -> Unit)? = null,
     onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -140,14 +147,51 @@ internal fun ModelViewerTopOverlay(
                         overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
                         modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
                     )
+                    val subtitle = if (!positionLabel.isNullOrBlank()) {
+                        "$positionLabel • GLB"
+                    } else {
+                        "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}"
+                    }
                     Text(
-                        text = "GLB • ${stringResource(R.string.model_viewer_multi_touch_hint)}",
+                        text = subtitle,
                         color = Color.White.copy(alpha = 0.75f),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
                         modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
                     )
+                }
+                if (hasPrevious || hasNext) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onPreviousModel?.invoke()
+                        },
+                        enabled = hasPrevious,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                            contentDescription = stringResource(R.string.model_viewer_previous),
+                            tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.35f)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onNextModel?.invoke()
+                        },
+                        enabled = hasNext,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                            contentDescription = stringResource(R.string.model_viewer_next),
+                            tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f)
+                        )
+                    }
                 }
             }
         }

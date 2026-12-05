@@ -63,6 +63,11 @@ fun ModelViewerScreen(
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: () -> Unit = {},
+    positionLabel: String? = null,
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    onPreviousModel: (() -> Unit)? = null,
+    onNextModel: (() -> Unit)? = null,
     onLoadError: ((Throwable) -> Unit)? = null
 ) {
     var viewerState by remember(reference) { mutableStateOf(ModelViewerState()) }
@@ -264,6 +269,11 @@ fun ModelViewerScreen(
             ModelViewerTopOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible,
                 title = title.ifBlank { reference.substringAfterLast('/') },
+                positionLabel = positionLabel,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPreviousModel = onPreviousModel,
+                onNextModel = onNextModel,
                 onNavigateBack = onNavigateBack,
                 modifier = Modifier.align(Alignment.TopCenter)
             )

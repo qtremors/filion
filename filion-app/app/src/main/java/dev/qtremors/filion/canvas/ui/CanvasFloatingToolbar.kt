@@ -10,13 +10,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
@@ -112,130 +108,124 @@ fun CanvasFloatingToolbar(
             }
         }
     ) {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ToolButton(
+            icon = Icons.Default.PanTool,
+            description = stringResource(R.string.canvas_tool_hand),
+            isSelected = currentTool == CanvasTool.HAND,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                onSelectTool(CanvasTool.HAND)
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.Draw,
+            description = stringResource(R.string.canvas_tool_pen),
+            isSelected = currentTool == CanvasTool.PEN,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                if (currentTool == CanvasTool.PEN) {
+                    onOpenPanel(CanvasPanelType.WIDTH)
+                } else {
+                    onSelectTool(CanvasTool.PEN)
+                }
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.Highlight,
+            description = stringResource(R.string.canvas_tool_highlighter),
+            isSelected = currentTool == CanvasTool.HIGHLIGHTER,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                if (currentTool == CanvasTool.HIGHLIGHTER) {
+                    onOpenPanel(CanvasPanelType.WIDTH)
+                } else {
+                    onSelectTool(CanvasTool.HIGHLIGHTER)
+                }
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.CleaningServices,
+            description = stringResource(R.string.canvas_tool_eraser),
+            isSelected = currentTool == CanvasTool.ERASER,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                onSelectTool(CanvasTool.ERASER)
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.NorthEast,
+            description = stringResource(R.string.canvas_tool_arrow),
+            isSelected = currentTool == CanvasTool.ARROW,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                if (currentTool == CanvasTool.ARROW) {
+                    onOpenPanel(CanvasPanelType.ARROW)
+                } else {
+                    onSelectTool(CanvasTool.ARROW)
+                }
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.Category,
+            description = stringResource(R.string.canvas_tool_shape),
+            isSelected = currentTool == CanvasTool.SHAPE,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                if (currentTool == CanvasTool.SHAPE) {
+                    onOpenPanel(CanvasPanelType.SHAPE)
+                } else {
+                    onSelectTool(CanvasTool.SHAPE)
+                }
+            }
+        )
+
+        ToolButton(
+            icon = Icons.Default.TextFields,
+            description = stringResource(R.string.canvas_tool_text),
+            isSelected = currentTool == CanvasTool.TEXT,
+            onClick = {
+                CanvasHaptics.performTap(haptic, hapticsLevel)
+                onSelectTool(CanvasTool.TEXT)
+            }
+        )
+
+        // Active color swatch button
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .bounceClickable {
+                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                    onOpenPanel(CanvasPanelType.COLOR)
+                }
+                .padding(6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            ToolButton(
-                icon = Icons.Default.PanTool,
-                description = stringResource(R.string.canvas_tool_hand),
-                isSelected = currentTool == CanvasTool.HAND,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    onSelectTool(CanvasTool.HAND)
-                }
-            )
+            val isColorOpen = activePanel == CanvasPanelType.COLOR
+            val borderColor = if (isColorOpen) {
+                MaterialTheme.colorScheme.primary
+            } else if (activeColor == Color.White) {
+                Color.LightGray
+            } else {
+                Color.Transparent
+            }
 
-            ToolButton(
-                icon = Icons.Default.Draw,
-                description = stringResource(R.string.canvas_tool_pen),
-                isSelected = currentTool == CanvasTool.PEN,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    if (currentTool == CanvasTool.PEN) {
-                        onOpenPanel(CanvasPanelType.WIDTH)
-                    } else {
-                        onSelectTool(CanvasTool.PEN)
-                    }
-                }
-            )
-
-            ToolButton(
-                icon = Icons.Default.Highlight,
-                description = stringResource(R.string.canvas_tool_highlighter),
-                isSelected = currentTool == CanvasTool.HIGHLIGHTER,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    if (currentTool == CanvasTool.HIGHLIGHTER) {
-                        onOpenPanel(CanvasPanelType.WIDTH)
-                    } else {
-                        onSelectTool(CanvasTool.HIGHLIGHTER)
-                    }
-                }
-            )
-
-            ToolButton(
-                icon = Icons.Default.CleaningServices,
-                description = stringResource(R.string.canvas_tool_eraser),
-                isSelected = currentTool == CanvasTool.ERASER,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    onSelectTool(CanvasTool.ERASER)
-                }
-            )
-
-            ToolButton(
-                icon = Icons.Default.NorthEast,
-                description = stringResource(R.string.canvas_tool_arrow),
-                isSelected = currentTool == CanvasTool.ARROW,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    if (currentTool == CanvasTool.ARROW) {
-                        onOpenPanel(CanvasPanelType.ARROW)
-                    } else {
-                        onSelectTool(CanvasTool.ARROW)
-                    }
-                }
-            )
-
-            ToolButton(
-                icon = Icons.Default.Category,
-                description = stringResource(R.string.canvas_tool_shape),
-                isSelected = currentTool == CanvasTool.SHAPE,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    if (currentTool == CanvasTool.SHAPE) {
-                        onOpenPanel(CanvasPanelType.SHAPE)
-                    } else {
-                        onSelectTool(CanvasTool.SHAPE)
-                    }
-                }
-            )
-
-            ToolButton(
-                icon = Icons.Default.TextFields,
-                description = stringResource(R.string.canvas_tool_text),
-                isSelected = currentTool == CanvasTool.TEXT,
-                onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                    onSelectTool(CanvasTool.TEXT)
-                }
-            )
-
-            // Active color swatch button
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .bounceClickable {
-                        CanvasHaptics.performTap(haptic, hapticsLevel)
-                        onOpenPanel(CanvasPanelType.COLOR)
-                    }
-                    .padding(6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val isColorOpen = activePanel == CanvasPanelType.COLOR
-                val borderColor = if (isColorOpen) {
-                    MaterialTheme.colorScheme.primary
-                } else if (activeColor == Color.White) {
-                    Color.LightGray
-                } else {
-                    Color.Transparent
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(activeColor)
-                        .border(
-                            width = if (isColorOpen) 2.5.dp else 1.dp,
-                            color = borderColor,
-                            shape = CircleShape
-                        )
-                )
-            }
+                    .background(activeColor)
+                    .border(
+                        width = if (isColorOpen) 2.5.dp else 1.dp,
+                        color = borderColor,
+                        shape = CircleShape
+                    )
+            )
         }
     }
 }

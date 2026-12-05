@@ -14,8 +14,8 @@ android {
         applicationId = "dev.qtremors.filion"
         minSdk = 30
         targetSdk = 37
-        versionCode = 17
-        versionName = "0.1.7"
+        versionCode = 18
+        versionName = "0.1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

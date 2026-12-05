@@ -2,7 +2,7 @@
 
 > Architecture, implementation notes, conventions, and verification guidance for Filion development.
 
-**Version:** 0.1.7 | **Last Updated:** 2026-12-05
+**Version:** 0.1.8 | **Last Updated:** 2026-12-05
 **Scope:** Internal development, 3D rendering architecture, UI paradigms, testing, and release maintenance.
 
 ---
@@ -165,8 +165,8 @@ Filion does not rely on direct filesystem file paths (`/storage/emulated/0/...`)
 | **Compile SDK** | 37 |
 | **Target SDK** | 37 |
 | **Min SDK** | 30 |
-| **Version Code** | 17 |
-| **Version Name** | `0.1.7` |
+| **Version Code** | 18 |
+| **Version Name** | `0.1.8` |
 | **Java Target** | JVM 11 |
 | **Gradle Version** | 9.8.2 |
 | **Gradle JVM** | JDK 21 |
@@ -230,11 +230,11 @@ Run commands from `filion-app/` with JDK 21 and Android SDK 37 installed. Use `g
 
 When running `./gradlew :app:assembleRelease`, the build produces optimized split APKs:
 
-- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.7-arm64-v8a.apk`
-- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.7-armeabi-v7a.apk`
-- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.7-x86_64.apk`
-- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.7-x86.apk`
-- **Universal:** `app/build/outputs/apk/release/Filion-0.1.7.apk`
+- **64-bit ARM (recommended):** `app/build/outputs/apk/release/Filion-0.1.8-arm64-v8a.apk`
+- **32-bit ARM:** `app/build/outputs/apk/release/Filion-0.1.8-armeabi-v7a.apk`
+- **64-bit x86:** `app/build/outputs/apk/release/Filion-0.1.8-x86_64.apk`
+- **32-bit x86:** `app/build/outputs/apk/release/Filion-0.1.8-x86.apk`
+- **Universal:** `app/build/outputs/apk/release/Filion-0.1.8.apk`
 
 ---
 

@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.1.7
+> **Version:** 0.1.8
 > **Last Updated:** 2026-12-05
 
 ---
+
+## [0.1.8] - 2026-12-05
+
+- Preserved Home scroll position, top bar collapse state, active folder filter, search query, and last-viewed model highlight across navigation.
+- Added natural numeric sorting and a persistent Sort menu (Name A to Z, Name Z to A, Largest First, Smallest First) with sort-aware fast scrollbar tooltips and exact header index mapping.
+- Fixed nested subfolder filtering so adding a parent folder includes and counts models in child directories.
+- Added Previous and Next model navigation with position counter inside the 3D Viewer, synced with Home's list position.
+- Added a Scroll to Top action for long model lists, 2-line filenames so similar names stay legible, an initial scan loading state, and a clear `.glb`-only file message.
+- Fixed a Canvas crash caused by nesting `horizontalScroll` inside `HorizontalFloatingToolbar`.
 
 ## [0.1.7] - 2026-12-05
 

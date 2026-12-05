@@ -3,6 +3,11 @@
 package dev.qtremors.filion.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +35,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -43,6 +51,9 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -52,22 +63,29 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +103,10 @@ import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.FolderItem
 import dev.qtremors.filion.ModelTarget
 import dev.qtremors.filion.R
+import dev.qtremors.filion.belongsToFolder
+import dev.qtremors.filion.settings.ModelSortOrder
+import dev.qtremors.filion.sortedByOrder
+import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
@@ -95,6 +117,30 @@ import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.LazyListScrollbarState
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
+import kotlinx.coroutines.launch
+
+internal fun filterAndSortModels(
+    localModels: List<ModelTarget>,
+    selectedFolder: FolderItem?,
+    searchQuery: String,
+    sortOrder: ModelSortOrder
+): List<ModelTarget> {
+    val folderFiltered = if (selectedFolder == null) {
+        localModels
+    } else {
+        localModels.filter { it.belongsToFolder(selectedFolder) }
+    }
+    val trimmed = searchQuery.trim()
+    val queryFiltered = if (trimmed.isEmpty()) {
+        folderFiltered
+    } else {
+        folderFiltered.filter {
+            it.displayName.contains(trimmed, ignoreCase = true) ||
+                it.folderName.contains(trimmed, ignoreCase = true)
+        }
+    }
+    return queryFiltered.sortedByOrder(sortOrder)
+}
 
 @Composable
 fun HomeScreen(
@@ -102,85 +148,113 @@ fun HomeScreen(
     folders: List<FolderItem>,
     recentModels: List<ModelTarget>,
     onSelectFile: () -> Unit,
-    onSelectLocalModel: (ModelTarget) -> Unit,
+    onSelectLocalModel: (ModelTarget, List<ModelTarget>) -> Unit,
     onAddFolder: () -> Unit,
     onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onClearRecentModels: () -> Unit,
     onOpenCanvas: () -> Unit = {},
     isRefreshing: Boolean = false,
+    isInitialLoading: Boolean = false,
+    listState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+    topAppBarState: TopAppBarState = rememberTopAppBarState(),
+    isSearchActive: Boolean = false,
+    onSearchActiveChange: (Boolean) -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    shouldFocusSearch: Boolean = false,
+    onSearchFocused: () -> Unit = {},
+    selectedFolderUri: String? = null,
+    onSelectedFolderUriChange: (String?) -> Unit = {},
+    sortOrder: ModelSortOrder = ModelSortOrder.NAME_ASC,
+    onSortOrderChange: (ModelSortOrder) -> Unit = {},
+    lastViewedModelKey: String? = null,
     modifier: Modifier = Modifier
 ) {
-    var isSearchActive by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val scrollbarState = remember(listState) { LazyListScrollbarState(listState) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
     val pullRefreshState = rememberPullToRefreshState()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptics = rememberFilionHaptics()
+    val scope = rememberCoroutineScope()
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    val folderModelCounts = remember(localModels) {
-        localModels.groupingBy { it.folderName.lowercase() }.eachCount()
+    val folderModelCounts = remember(localModels, folders) {
+        folders.associate { folder ->
+            folder.uri.toString() to localModels.count { it.belongsToFolder(folder) }
+        }
     }
 
     val selectedFolderItem = remember(folders, selectedFolderUri) {
         folders.firstOrNull { it.uri.toString() == selectedFolderUri }
     }
 
-    val folderFilteredModels = remember(localModels, selectedFolderItem) {
-        if (selectedFolderItem == null) {
-            localModels
-        } else {
-            localModels.filter { model ->
-                model.folderName.equals(selectedFolderItem.displayName, ignoreCase = true)
-            }
-        }
+    val displayedModels = remember(localModels, selectedFolderItem, searchQuery, sortOrder) {
+        filterAndSortModels(
+            localModels = localModels,
+            selectedFolder = selectedFolderItem,
+            searchQuery = searchQuery,
+            sortOrder = sortOrder
+        )
     }
 
-    val displayedModels = remember(folderFilteredModels, searchQuery) {
-        val trimmed = searchQuery.trim()
-        if (trimmed.isEmpty()) {
-            folderFilteredModels
-        } else {
-            folderFilteredModels.filter {
-                it.displayName.contains(trimmed, ignoreCase = true) ||
-                    it.folderName.contains(trimmed, ignoreCase = true)
-            }
+    val showHeader = (isSearchActive && searchQuery.isNotBlank()) ||
+        selectedFolderItem != null ||
+        displayedModels.isNotEmpty()
+
+    // Exact number of LazyColumn header items preceding the models list
+    val headerItemCount = remember(isSearchActive, folders, localModels, recentModels, showHeader) {
+        var count = 0
+        if (!isSearchActive) {
+            count += 1 // hero_action_card
+            if (folders.isNotEmpty() || localModels.isNotEmpty()) count += 1 // folders_section
+            if (recentModels.isNotEmpty()) count += 1 // recently_opened_section
         }
+        if (showHeader) count += 1 // models_header
+        count
     }
 
-    val labelForIndex = remember(displayedModels) {
-        { itemIndex: Int ->
+    val labelForIndex = remember(displayedModels, headerItemCount, sortOrder) {
+        { rawLazyIndex: Int ->
             if (displayedModels.isEmpty()) {
                 ""
             } else {
-                val safeIndex = itemIndex.coerceIn(0, displayedModels.lastIndex)
-                val firstChar = displayedModels[safeIndex].displayName.trim().firstOrNull()?.uppercaseChar()
-                if (firstChar != null && (firstChar.isLetter() || firstChar.isDigit())) {
-                    firstChar.toString()
-                } else {
-                    "#"
+                val modelIndex = (rawLazyIndex - headerItemCount).coerceIn(0, displayedModels.lastIndex)
+                val model = displayedModels[modelIndex]
+                when (sortOrder) {
+                    ModelSortOrder.SIZE_DESC,
+                    ModelSortOrder.SIZE_ASC -> formatViewerFileSize(model.sizeBytes)
+                    ModelSortOrder.NAME_ASC,
+                    ModelSortOrder.NAME_DESC -> {
+                        val firstChar = model.displayName.trim().firstOrNull()?.uppercaseChar()
+                        if (firstChar != null && (firstChar.isLetter() || firstChar.isDigit())) {
+                            firstChar.toString()
+                        } else {
+                            "#"
+                        }
+                    }
                 }
             }
         }
     }
 
-    BackHandler(enabled = isSearchActive) {
-        isSearchActive = false
-        searchQuery = ""
+    val showScrollToTop by remember(listState, headerItemCount) {
+        derivedStateOf { listState.firstVisibleItemIndex >= headerItemCount + 6 }
     }
 
-    LaunchedEffect(isSearchActive) {
-        if (isSearchActive) {
+    BackHandler(enabled = isSearchActive) {
+        onSearchActiveChange(false)
+        onSearchQueryChange("")
+    }
+
+    // Focus search field only when explicitly opened, not when returning from a model
+    LaunchedEffect(isSearchActive, shouldFocusSearch) {
+        if (isSearchActive && shouldFocusSearch) {
             focusRequester.requestFocus()
+            onSearchFocused()
         }
     }
-
-    val modelTypeBadge = stringResource(R.string.model_type_badge)
 
     FilionScreenScaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -190,7 +264,7 @@ fun HomeScreen(
                     title = {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = onSearchQueryChange,
                             placeholder = {
                                 Text(
                                     stringResource(R.string.search_placeholder),
@@ -209,7 +283,7 @@ fun HomeScreen(
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 {
                                     IconButton(
-                                        onClick = { searchQuery = "" },
+                                        onClick = { onSearchQueryChange("") },
                                         shapes = IconButtonDefaults.shapes()
                                     ) {
                                         Icon(
@@ -240,8 +314,8 @@ fun HomeScreen(
                         IconButton(
                             onClick = {
                                 haptics.tap()
-                                isSearchActive = false
-                                searchQuery = ""
+                                onSearchActiveChange(false)
+                                onSearchQueryChange("")
                             },
                             shapes = IconButtonDefaults.shapes()
                         ) {
@@ -268,7 +342,7 @@ fun HomeScreen(
                             IconButton(
                                 onClick = {
                                     haptics.tap()
-                                    isSearchActive = true
+                                    onSearchActiveChange(true)
                                 },
                                 shapes = IconButtonDefaults.shapes()
                             ) {
@@ -340,8 +414,7 @@ fun HomeScreen(
                         .padding(horizontal = MaterialTheme.spacing.screenGutter),
                     contentPadding = PaddingValues(
                         top = MaterialTheme.spacing.medium,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                            MaterialTheme.spacing.screenGutter
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 72.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                 ) {
@@ -444,7 +517,7 @@ fun HomeScreen(
                                                 selected = isAllSelected,
                                                 onClick = {
                                                     haptics.tap()
-                                                    selectedFolderUri = null
+                                                    onSelectedFolderUriChange(null)
                                                 },
                                                 label = {
                                                     Text(
@@ -478,13 +551,14 @@ fun HomeScreen(
                                         }
 
                                         items(folders, key = { it.uri.toString() }) { folder ->
-                                            val isFolderSelected = selectedFolderUri == folder.uri.toString()
-                                            val folderModelCount = folderModelCounts[folder.displayName.lowercase()] ?: 0
+                                            val folderUriStr = folder.uri.toString()
+                                            val isFolderSelected = selectedFolderUri == folderUriStr
+                                            val folderModelCount = folderModelCounts[folderUriStr] ?: 0
                                             FilterChip(
                                                 selected = isFolderSelected,
                                                 onClick = {
                                                     haptics.tap()
-                                                    selectedFolderUri = if (isFolderSelected) null else folder.uri.toString()
+                                                    onSelectedFolderUriChange(if (isFolderSelected) null else folderUriStr)
                                                 },
                                                 label = {
                                                     Text(
@@ -558,7 +632,7 @@ fun HomeScreen(
                                                 ),
                                                 modifier = Modifier
                                                     .width(180.dp)
-                                                    .bounceClickable { onSelectLocalModel(recent) }
+                                                    .bounceClickable { onSelectLocalModel(recent, displayedModels) }
                                             ) {
                                                 Column(
                                                     modifier = Modifier.padding(14.dp)
@@ -607,11 +681,7 @@ fun HomeScreen(
                         }
                     }
 
-                    // Header row for Models
-                    val showHeader = (isSearchActive && searchQuery.isNotBlank()) ||
-                        selectedFolderItem != null ||
-                        displayedModels.isNotEmpty()
-
+                    // Header row for Models with Sort menu
                     if (showHeader) {
                         item(key = "models_header") {
                             Row(
@@ -623,7 +693,8 @@ fun HomeScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
                                         text = if (isSearchActive && searchQuery.isNotBlank()) {
@@ -635,7 +706,9 @@ fun HomeScreen(
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
 
                                     if (!isSearchActive && displayedModels.isNotEmpty()) {
@@ -654,29 +727,100 @@ fun HomeScreen(
                                     }
                                 }
 
-                                if (!isSearchActive && selectedFolderItem != null) {
-                                    TextButton(
-                                        onClick = { selectedFolderUri = null },
-                                        shapes = ButtonDefaults.shapes()
-                                    ) {
-                                        Text(stringResource(R.string.show_all))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (!isSearchActive && selectedFolderItem != null) {
+                                        TextButton(
+                                            onClick = { onSelectedFolderUriChange(null) },
+                                            shapes = ButtonDefaults.shapes()
+                                        ) {
+                                            Text(stringResource(R.string.show_all))
+                                        }
+                                    } else if (!isSearchActive && folders.isEmpty()) {
+                                        TextButton(
+                                            onClick = onAddFolder,
+                                            shapes = ButtonDefaults.shapes()
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.add_folder))
+                                        }
                                     }
-                                } else if (!isSearchActive && folders.isEmpty()) {
-                                    TextButton(
-                                        onClick = onAddFolder,
-                                        shapes = ButtonDefaults.shapes()
-                                    ) {
-                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.add_folder))
+
+                                    if (displayedModels.size > 1) {
+                                        Box {
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.tap()
+                                                    sortMenuExpanded = true
+                                                },
+                                                shapes = IconButtonDefaults.shapes()
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                                    contentDescription = stringResource(R.string.sort_models),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            DropdownMenuPopup(
+                                                expanded = sortMenuExpanded,
+                                                onDismissRequest = { sortMenuExpanded = false }
+                                            ) {
+                                                val sortOptions = listOf(
+                                                    ModelSortOrder.NAME_ASC to R.string.sort_name_asc,
+                                                    ModelSortOrder.NAME_DESC to R.string.sort_name_desc,
+                                                    ModelSortOrder.SIZE_DESC to R.string.sort_size_desc,
+                                                    ModelSortOrder.SIZE_ASC to R.string.sort_size_asc
+                                                )
+                                                DropdownMenuGroup(
+                                                    shapes = MenuDefaults.groupShape(0, 1),
+                                                    containerColor = MenuDefaults.groupVibrantContainerColor
+                                                ) {
+                                                    sortOptions.forEachIndexed { index, (order, labelRes) ->
+                                                        DropdownMenuItem(
+                                                            onClick = {
+                                                                haptics.tap()
+                                                                onSortOrderChange(order)
+                                                                sortMenuExpanded = false
+                                                            },
+                                                            text = { Text(stringResource(labelRes)) },
+                                                            trailingContent = if (sortOrder == order) {
+                                                                { Icon(Icons.Default.Check, contentDescription = null) }
+                                                            } else null,
+                                                            shape = MenuDefaults.itemShape(index, sortOptions.size).shape,
+                                                            colors = MenuDefaults.itemVibrantColors()
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Models List / Empty State
-                    if (displayedModels.isEmpty()) {
+                    // Initial Loading / Models List / Empty State
+                    if (isInitialLoading && localModels.isEmpty()) {
+                        item(key = "initial_loading") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LoadingIndicator(modifier = Modifier.size(44.dp))
+                                Text(
+                                    text = stringResource(R.string.scanning_models),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else if (displayedModels.isEmpty()) {
                         item(key = "empty_state") {
                             if (isSearchActive && searchQuery.isNotBlank()) {
                                 EmptyState(
@@ -690,17 +834,15 @@ fun HomeScreen(
                                     title = stringResource(R.string.no_models_in_folder),
                                     description = stringResource(R.string.no_models_in_folder_description),
                                     actionLabel = stringResource(R.string.show_all),
-                                    onAction = { selectedFolderUri = null }
+                                    onAction = { onSelectedFolderUriChange(null) }
                                 )
                             } else {
                                 EmptyState(
                                     icon = Icons.Default.ViewInAr,
                                     title = stringResource(R.string.no_models_found),
                                     description = stringResource(R.string.no_models_description),
-                                    actionLabel = stringResource(R.string.open_model),
-                                    onAction = onSelectFile,
-                                    secondaryActionLabel = stringResource(R.string.add_scan_folder),
-                                    onSecondaryAction = onAddFolder
+                                    actionLabel = stringResource(R.string.add_scan_folder),
+                                    onAction = onAddFolder
                                 )
                             }
                         }
@@ -709,24 +851,37 @@ fun HomeScreen(
                             items = displayedModels,
                             key = { _, model -> model.canonicalKey }
                         ) { index, model ->
-                            val folderBadge = if (model.folderName.isNotBlank()) "${model.folderName} • " else ""
+                            val isLastViewed = lastViewedModelKey != null && model.canonicalKey == lastViewedModelKey
+                            val metadata = if (model.folderName.isNotBlank()) {
+                                "${model.folderName} • ${formatViewerFileSize(model.sizeBytes)}"
+                            } else {
+                                formatViewerFileSize(model.sizeBytes)
+                            }
                             SegmentedListItem(
                                 onClick = {
                                     haptics.tap()
-                                    onSelectLocalModel(model)
+                                    onSelectLocalModel(model, displayedModels)
                                 },
                                 shapes = expressiveSegmentedShapes(index = index, count = displayedModels.size),
                                 leadingContent = {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                        color = if (isLastViewed) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                        },
                                         modifier = Modifier.size(44.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Default.ViewInAr,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = if (isLastViewed) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary
+                                                },
                                                 modifier = Modifier.size(24.dp)
                                             )
                                         }
@@ -736,14 +891,14 @@ fun HomeScreen(
                                     Text(
                                         text = model.displayName,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
+                                        fontWeight = if (isLastViewed) FontWeight.Bold else FontWeight.SemiBold,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 supportingContent = {
                                     Text(
-                                        text = "$folderBadge${formatViewerFileSize(model.sizeBytes)} • $modelTypeBadge",
+                                        text = metadata,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -754,12 +909,20 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        tint = if (isLastViewed) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        },
                                         modifier = Modifier.size(20.dp)
                                     )
                                 },
                                 colors = ListItemDefaults.segmentedColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    containerColor = if (isLastViewed) {
+                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    }
                                 )
                             )
                         }
@@ -777,6 +940,35 @@ fun HomeScreen(
                             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
                         )
                 )
+            }
+
+            AnimatedVisibility(
+                visible = showScrollToTop,
+                enter = scaleIn(animationSpec = FilionMotion.spatialSpring()) + fadeIn(FilionMotion.rememberTween(160)),
+                exit = scaleOut(animationSpec = FilionMotion.spatialSpring()) + fadeOut(FilionMotion.rememberTween(140)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 24.dp,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                    )
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        haptics.tap()
+                        scope.launch {
+                            listState.animateScrollToItem(0)
+                        }
+                    },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.scroll_to_top)
+                    )
+                }
             }
         }
     }

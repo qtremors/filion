@@ -209,4 +209,18 @@ class FilionPreferencesTest {
             .commit()
         assertEquals(CanvasHapticsLevel.FULL, restored.canvasHapticsLevel)
     }
+
+    @Test
+    fun `model sort order defaults to name ascending persists and recovers from invalid`() {
+        assertEquals(ModelSortOrder.NAME_ASC, preferences.modelSortOrder)
+
+        preferences.modelSortOrder = ModelSortOrder.SIZE_DESC
+        assertEquals(ModelSortOrder.SIZE_DESC, FilionPreferences(context).modelSortOrder)
+
+        context.getSharedPreferences("filion_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("model_sort_order", "UNKNOWN")
+            .commit()
+        assertEquals(ModelSortOrder.NAME_ASC, FilionPreferences(context).modelSortOrder)
+    }
 }

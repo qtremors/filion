@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,17 +45,20 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +99,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installDebugStrictMode()
@@ -114,6 +119,7 @@ class MainActivity : ComponentActivity() {
         var preloadedModels by mutableStateOf<List<ModelTarget>>(emptyList())
         var preloadedFolders by mutableStateOf<List<FolderItem>>(emptyList())
         var preloadedRecents by mutableStateOf<List<ModelTarget>>(emptyList())
+        var initialScanDone by mutableStateOf(false)
 
         lifecycleScope.launch {
             try {
@@ -136,10 +142,21 @@ class MainActivity : ComponentActivity() {
                         preloadedFolders = foldersDeferred.await()
                         preloadedModels = scanDeferred.await()
                         preloadedRecents = recentsDeferred.await()
+                        initialScanDone = true
                     }
                 }
             } finally {
                 keepSplashScreen = false
+            }
+            // If splash timed out before scan finished, continue scanning seamlessly without flashing empty
+            if (!initialScanDone) {
+                val folders = withContext(Dispatchers.IO) { loadSavedFolders(applicationContext) }
+                val models = withContext(Dispatchers.IO) { scanLocalGlbFiles(applicationContext) }
+                val recents = withContext(Dispatchers.IO) { preferences.recentModels() }
+                preloadedFolders = folders
+                preloadedModels = models
+                preloadedRecents = recents
+                initialScanDone = true
             }
         }
         splashScreen.setKeepOnScreenCondition { keepSplashScreen }
@@ -152,6 +169,7 @@ class MainActivity : ComponentActivity() {
             var canvasPinTopToolbar by remember { mutableStateOf(preferences.canvasPinTopToolbar) }
             var canvasProgressiveBlur by remember { mutableStateOf(preferences.canvasProgressiveBlur) }
             var canvasStylusOnlyMode by remember { mutableStateOf(preferences.canvasStylusOnlyMode) }
+            var modelSortOrder by remember { mutableStateOf(preferences.modelSortOrder) }
             val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val systemDark = isSystemInDarkTheme()
 
@@ -161,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = systemDark
             ) {
                 var activeTarget by remember { mutableStateOf<ModelTarget?>(initialTarget) }
+                var viewerPlaylist by remember { mutableStateOf<List<ModelTarget>>(emptyList()) }
                 var localModels by remember { mutableStateOf(preloadedModels) }
                 var savedFolderItems by remember { mutableStateOf(preloadedFolders) }
                 var recentModels by remember { mutableStateOf(preferences.recentModels()) }
@@ -170,9 +189,20 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(listOf(AppDestination.HOME))
                 }
 
-                val openModelTarget: (ModelTarget) -> Unit = { target ->
+                // Hoisted Home UI state so scroll, search, filter, and last-viewed item persist across navigation
+                val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+                val homeTopAppBarState = rememberTopAppBarState()
+                var homeSearchActive by rememberSaveable { mutableStateOf(false) }
+                var homeSearchQuery by rememberSaveable { mutableStateOf("") }
+                var homeShouldFocusSearch by remember { mutableStateOf(false) }
+                var homeSelectedFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
+                var lastViewedModelKey by rememberSaveable { mutableStateOf<String?>(initialTarget?.canonicalKey) }
+
+                val openModelTarget: (ModelTarget, List<ModelTarget>) -> Unit = { target, playlist ->
                     preferences.addRecentModel(target)
                     recentModels = preferences.recentModels()
+                    lastViewedModelKey = target.canonicalKey
+                    viewerPlaylist = playlist
                     activeTarget = target
                 }
 
@@ -183,14 +213,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(preloadedModels, preloadedFolders, preloadedRecents) {
-                    if (preloadedModels.isNotEmpty()) {
+                LaunchedEffect(preloadedModels, preloadedFolders, preloadedRecents, initialScanDone) {
+                    if (initialScanDone || preloadedModels.isNotEmpty()) {
                         localModels = preloadedModels
                     }
-                    if (preloadedFolders.isNotEmpty()) {
+                    if (initialScanDone || preloadedFolders.isNotEmpty()) {
                         savedFolderItems = preloadedFolders
                     }
-                    if (preloadedRecents.isNotEmpty()) {
+                    if (initialScanDone || preloadedRecents.isNotEmpty()) {
                         recentModels = preloadedRecents
                     }
                 }
@@ -232,11 +262,9 @@ class MainActivity : ComponentActivity() {
                                     folderName = "External",
                                     canonicalKey = uri.toString()
                                 )
-                                openModelTarget(target)
+                                openModelTarget(target, localModels)
                             } else {
-                                showFilionToast(
-                                    getString(R.string.cannot_open_file, getString(R.string.unsupported_request))
-                                )
+                                showFilionToast(getString(R.string.only_glb_supported))
                             }
                         }
                     }
@@ -296,9 +324,19 @@ class MainActivity : ComponentActivity() {
                     }
                 )
 
-                LaunchedEffect(Unit) {
-                    if (localModels.isEmpty()) {
-                        refreshLocalModels()
+                // Keep active model visible in Home when cycling models inside the 3D Viewer
+                val syncHomeScrollToTarget: (ModelTarget, List<ModelTarget>) -> Unit = { target, playlist ->
+                    val idx = playlist.indexOfFirst { it.canonicalKey == target.canonicalKey }
+                    if (idx >= 0) {
+                        val headerOffset = if (homeSearchActive) {
+                            1
+                        } else {
+                            1 + (if (savedFolderItems.isNotEmpty() || localModels.isNotEmpty()) 1 else 0) +
+                                (if (recentModels.isNotEmpty()) 1 else 0) + 1
+                        }
+                        lifecycleScope.launch {
+                            homeListState.scrollToItem((idx + headerOffset).coerceAtLeast(0))
+                        }
                     }
                 }
 
@@ -370,24 +408,53 @@ class MainActivity : ComponentActivity() {
                                     canvasStylusOnlyMode = enabled
                                 }
                             )
-                            is ActiveScreen.Viewer -> ModelViewerScreen(
-                                reference = screen.target.uri.toString(),
-                                title = screen.target.displayName,
-                                sizeBytes = screen.target.sizeBytes,
-                                mimeType = screen.target.mimeType,
-                                onNavigateBack = { activeTarget = null },
-                                onShare = { shareTarget(screen.target) },
-                                onOpenWith = { openTargetWithChooser(screen.target) },
-                                onOpenCanvas = {
-                                    destinationStack = destinationStack.push(AppDestination.CANVAS)
-                                },
-                                onLoadError = { error ->
-                                    if (error is SecurityException) {
-                                        preferences.removeRecentModel(screen.target.uri)
-                                        recentModels = preferences.recentModels()
-                                    }
+                            is ActiveScreen.Viewer -> {
+                                val currentIdx = viewerPlaylist.indexOfFirst {
+                                    it.canonicalKey == screen.target.canonicalKey
                                 }
-                            )
+                                val hasPrev = currentIdx > 0
+                                val hasNext = currentIdx >= 0 && currentIdx < viewerPlaylist.lastIndex
+                                val posLabel = if (currentIdx >= 0 && viewerPlaylist.size > 1) {
+                                    getString(R.string.model_viewer_position, currentIdx + 1, viewerPlaylist.size)
+                                } else {
+                                    null
+                                }
+                                ModelViewerScreen(
+                                    reference = screen.target.uri.toString(),
+                                    title = screen.target.displayName,
+                                    sizeBytes = screen.target.sizeBytes,
+                                    mimeType = screen.target.mimeType,
+                                    onNavigateBack = { activeTarget = null },
+                                    onShare = { shareTarget(screen.target) },
+                                    onOpenWith = { openTargetWithChooser(screen.target) },
+                                    onOpenCanvas = {
+                                        destinationStack = destinationStack.push(AppDestination.CANVAS)
+                                    },
+                                    positionLabel = posLabel,
+                                    hasPrevious = hasPrev,
+                                    hasNext = hasNext,
+                                    onPreviousModel = if (hasPrev) {
+                                        {
+                                            val prev = viewerPlaylist[currentIdx - 1]
+                                            openModelTarget(prev, viewerPlaylist)
+                                            syncHomeScrollToTarget(prev, viewerPlaylist)
+                                        }
+                                    } else null,
+                                    onNextModel = if (hasNext) {
+                                        {
+                                            val next = viewerPlaylist[currentIdx + 1]
+                                            openModelTarget(next, viewerPlaylist)
+                                            syncHomeScrollToTarget(next, viewerPlaylist)
+                                        }
+                                    } else null,
+                                    onLoadError = { error ->
+                                        if (error is SecurityException) {
+                                            preferences.removeRecentModel(screen.target.uri)
+                                            recentModels = preferences.recentModels()
+                                        }
+                                    }
+                                )
+                            }
                             is ActiveScreen.NavDestination -> when (screen.destination) {
                                 AppDestination.HOME -> HomeScreen(
                                     localModels = localModels,
@@ -407,7 +474,27 @@ class MainActivity : ComponentActivity() {
                                     onOpenCanvas = {
                                         destinationStack = destinationStack.push(AppDestination.CANVAS)
                                     },
-                                    isRefreshing = isRefreshingModels
+                                    isRefreshing = isRefreshingModels,
+                                    isInitialLoading = !initialScanDone,
+                                    listState = homeListState,
+                                    topAppBarState = homeTopAppBarState,
+                                    isSearchActive = homeSearchActive,
+                                    onSearchActiveChange = { active ->
+                                        homeSearchActive = active
+                                        homeShouldFocusSearch = active
+                                    },
+                                    searchQuery = homeSearchQuery,
+                                    onSearchQueryChange = { homeSearchQuery = it },
+                                    shouldFocusSearch = homeShouldFocusSearch,
+                                    onSearchFocused = { homeShouldFocusSearch = false },
+                                    selectedFolderUri = homeSelectedFolderUri,
+                                    onSelectedFolderUriChange = { homeSelectedFolderUri = it },
+                                    sortOrder = modelSortOrder,
+                                    onSortOrderChange = { order ->
+                                        preferences.modelSortOrder = order
+                                        modelSortOrder = order
+                                    },
+                                    lastViewedModelKey = lastViewedModelKey
                                 )
                                 AppDestination.CANVAS -> CanvasScreen(
                                     onNavigateBack = { destinationStack = destinationStack.pop() },
@@ -699,7 +786,8 @@ private fun scanTreeUri(
                             mimeType = if (mimeType.isBlank()) "model/gltf-binary" else mimeType,
                             sizeBytes = size,
                             folderName = currentFolderName,
-                            canonicalKey = "$authority:$childId"
+                            canonicalKey = "$authority:$childId",
+                            rootFolderUri = treeUri.toString()
                         )
                     )
                 }

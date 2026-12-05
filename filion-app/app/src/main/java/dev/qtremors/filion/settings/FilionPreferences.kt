@@ -16,7 +16,20 @@ private const val KEY_CANVAS_HAPTICS = "canvas_haptics_level"
 private const val KEY_CANVAS_PIN_TOP_BAR = "canvas_pin_top_toolbar"
 private const val KEY_CANVAS_PROGRESSIVE_BLUR = "canvas_progressive_blur"
 private const val KEY_CANVAS_STYLUS_ONLY = "canvas_stylus_only"
+private const val KEY_MODEL_SORT_ORDER = "model_sort_order"
 private const val MAX_RECENT_MODELS = 15
+
+enum class ModelSortOrder {
+    NAME_ASC,
+    NAME_DESC,
+    SIZE_DESC,
+    SIZE_ASC;
+
+    companion object {
+        fun fromStoredValue(value: String?): ModelSortOrder =
+            entries.firstOrNull { it.name == value } ?: NAME_ASC
+    }
+}
 
 enum class CanvasHapticsLevel {
     OFF,
@@ -144,6 +157,12 @@ class FilionPreferences(context: Context) {
             preferences.edit { putBoolean(KEY_CANVAS_STYLUS_ONLY, value) }
         }
 
+    var modelSortOrder: ModelSortOrder
+        get() = ModelSortOrder.fromStoredValue(preferences.getString(KEY_MODEL_SORT_ORDER, null))
+        set(value) {
+            preferences.edit { putString(KEY_MODEL_SORT_ORDER, value.name) }
+        }
+
     fun folders(): List<Uri> = preferences
         .getStringSet(KEY_FOLDERS, emptySet())
         .orEmpty()
@@ -205,7 +224,8 @@ class FilionPreferences(context: Context) {
                             sizeBytes = obj.optLong("sizeBytes", 0L),
                             folderName = obj.optString("folderName", ""),
                             canonicalKey = obj.optString("canonicalKey", uriStr),
-                            lastOpenedTimestamp = obj.optLong("lastOpenedTimestamp", 0L)
+                            lastOpenedTimestamp = obj.optLong("lastOpenedTimestamp", 0L),
+                            rootFolderUri = obj.optString("rootFolderUri", "")
                         )
                     )
                 }
@@ -230,6 +250,7 @@ class FilionPreferences(context: Context) {
                 put("folderName", item.folderName)
                 put("canonicalKey", item.canonicalKey)
                 put("lastOpenedTimestamp", item.lastOpenedTimestamp)
+                put("rootFolderUri", item.rootFolderUri)
             }
             array.put(obj)
         }
@@ -249,6 +270,7 @@ class FilionPreferences(context: Context) {
                 put("folderName", item.folderName)
                 put("canonicalKey", item.canonicalKey)
                 put("lastOpenedTimestamp", item.lastOpenedTimestamp)
+                put("rootFolderUri", item.rootFolderUri)
             }
             array.put(obj)
         }

@@ -229,4 +229,15 @@
     <string name="model_viewer_speed_smooth">Smooth</string>
     <string name="model_viewer_speed_fast">Fast</string>
     <string name="model_viewer_open_canvas">Open Canvas</string>
+    <string name="sort_models">Sort Models</string>
+    <string name="sort_name_asc">Name (A to Z)</string>
+    <string name="sort_name_desc">Name (Z to A)</string>
+    <string name="sort_size_desc">Largest First</string>
+    <string name="sort_size_asc">Smallest First</string>
+    <string name="scroll_to_top">Scroll to top</string>
+    <string name="only_glb_supported">Only .glb 3D models are supported</string>
+    <string name="model_viewer_previous">Previous model</string>
+    <string name="model_viewer_next">Next model</string>
+    <string name="model_viewer_position">%1$d / %2$d</string>
+    <string name="scanning_models">Scanning folders…</string>
 </resources>
