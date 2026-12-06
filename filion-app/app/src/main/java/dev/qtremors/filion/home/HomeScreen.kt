@@ -9,7 +9,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -44,6 +48,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.FilterListOff
@@ -54,7 +59,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SelectAll
@@ -66,6 +70,7 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuGroup
@@ -73,8 +78,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -86,11 +92,14 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
@@ -139,9 +148,13 @@ import dev.qtremors.filion.ui.EmptyState
 import dev.qtremors.filion.ui.FilionFastScrollbar
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.FilionTonalIconButton
 import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.LazyListScrollbarState
 import dev.qtremors.filion.ui.ModelDetailsSheet
+import dev.qtremors.filion.ui.filionConnectedGroupItemShape
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
@@ -252,6 +265,7 @@ fun HomeScreen(
     var showOverviewSheet by remember { mutableStateOf(false) }
     var collectionsSheetTargets by remember { mutableStateOf<Set<String>?>(null) }
     var selectedModelKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var fabMenuExpanded by remember { mutableStateOf(false) }
     val isSelectionMode = selectedModelKeys.isNotEmpty()
 
     val folderModelCounts = remember(localModels, folders) {
@@ -372,11 +386,15 @@ fun HomeScreen(
         derivedStateOf { listState.firstVisibleItemIndex >= headerItemCount + threshold }
     }
 
-    BackHandler(enabled = isSelectionMode) {
+    BackHandler(enabled = fabMenuExpanded) {
+        fabMenuExpanded = false
+    }
+
+    BackHandler(enabled = isSelectionMode && !fabMenuExpanded) {
         selectedModelKeys = emptySet()
     }
 
-    BackHandler(enabled = isSearchActive && !isSelectionMode) {
+    BackHandler(enabled = isSearchActive && !isSelectionMode && !fabMenuExpanded) {
         onSearchActiveChange(false)
         onSearchQueryChange("")
     }
@@ -402,12 +420,12 @@ fun HomeScreen(
                     },
                     colors = filionTopAppBarColors(),
                     navigationIcon = {
-                        IconButton(
+                        FilionTonalIconButton(
                             onClick = {
                                 haptics.tap()
                                 selectedModelKeys = emptySet()
                             },
-                            shapes = IconButtonDefaults.shapes()
+                            modifier = Modifier.padding(start = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -416,80 +434,112 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                val allVisibleKeys = displayedModels.map { it.canonicalKey }.toSet()
-                                selectedModelKeys = if (selectedModelKeys.containsAll(allVisibleKeys)) {
-                                    emptySet()
-                                } else {
-                                    allVisibleKeys
-                                }
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SelectAll,
-                                contentDescription = stringResource(R.string.select_all)
-                            )
-                        }
                         val allFav = selectedModelKeys.all { it in favoriteModelKeys }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                val keys = selectedModelKeys
-                                val targetFav = !allFav
-                                onBatchSetFavorite(keys, targetFav)
-                                context.showFilionToast(
-                                    resources.getString(
-                                        if (targetFav) R.string.batch_favorite_added else R.string.batch_favorite_removed,
-                                        keys.size
+                        Row(
+                            modifier = Modifier.padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilionTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    val allVisibleKeys = displayedModels.map { it.canonicalKey }.toSet()
+                                    selectedModelKeys = if (selectedModelKeys.containsAll(allVisibleKeys)) {
+                                        emptySet()
+                                    } else {
+                                        allVisibleKeys
+                                    }
+                                },
+                                shape = filionConnectedGroupItemShape(0, 4)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SelectAll,
+                                    contentDescription = stringResource(R.string.select_all)
+                                )
+                            }
+                            FilionTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    val keys = selectedModelKeys
+                                    val targetFav = !allFav
+                                    onBatchSetFavorite(keys, targetFav)
+                                    context.showFilionToast(
+                                        resources.getString(
+                                            if (targetFav) R.string.batch_favorite_added else R.string.batch_favorite_removed,
+                                            keys.size
+                                        )
+                                    )
+                                    selectedModelKeys = emptySet()
+                                },
+                                highlighted = allFav,
+                                shape = filionConnectedGroupItemShape(1, 4)
+                            ) {
+                                Icon(
+                                    imageVector = if (allFav) Icons.Default.Star else Icons.Default.StarOutline,
+                                    contentDescription = stringResource(
+                                        if (allFav) R.string.remove_from_favorites else R.string.pin_to_favorites
                                     )
                                 )
-                                selectedModelKeys = emptySet()
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = if (allFav) Icons.Default.Star else Icons.Default.StarOutline,
-                                contentDescription = stringResource(
-                                    if (allFav) R.string.remove_from_favorites else R.string.pin_to_favorites
+                            }
+                            FilionTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    collectionsSheetTargets = selectedModelKeys
+                                },
+                                shape = filionConnectedGroupItemShape(2, 4)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CollectionsBookmark,
+                                    contentDescription = stringResource(R.string.add_to_collection)
                                 )
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                collectionsSheetTargets = selectedModelKeys
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CollectionsBookmark,
-                                contentDescription = stringResource(R.string.add_to_collection)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                val chosen = localModels.filter { it.canonicalKey in selectedModelKeys }
-                                if (chosen.isNotEmpty()) {
-                                    onShareMultipleModels(chosen)
-                                }
-                                selectedModelKeys = emptySet()
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = stringResource(R.string.share)
-                            )
+                            }
+                            FilionTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    val chosen = localModels.filter { it.canonicalKey in selectedModelKeys }
+                                    if (chosen.isNotEmpty()) {
+                                        onShareMultipleModels(chosen)
+                                    }
+                                    selectedModelKeys = emptySet()
+                                },
+                                shape = filionConnectedGroupItemShape(3, 4)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = stringResource(R.string.share)
+                                )
+                            }
                         }
                     }
                 )
             } else if (isSearchActive) {
-                TopAppBar(
-                    title = {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilionTonalIconButton(
+                            onClick = {
+                                haptics.tap()
+                                onSearchActiveChange(false)
+                                onSearchQueryChange("")
+                            },
+                            containerColor = MaterialTheme.colorScheme.surfaceBright,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = onSearchQueryChange,
@@ -505,56 +555,56 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
-                            trailingIcon = if (searchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(
-                                        onClick = { onSearchQueryChange("") },
-                                        shapes = IconButtonDefaults.shapes()
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = stringResource(R.string.clear_search),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            } else null,
                             singleLine = true,
                             shape = CircleShape,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                                 unfocusedBorderColor = Color.Transparent,
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright
                             ),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 8.dp)
+                                .weight(1f)
                                 .focusRequester(focusRequester)
                         )
-                    },
-                    colors = filionTopAppBarColors(),
-                    navigationIcon = {
-                        IconButton(
+
+                        FilionTonalIconButton(
                             onClick = {
                                 haptics.tap()
-                                onSearchActiveChange(false)
-                                onSearchQueryChange("")
+                                if (searchQuery.isNotEmpty()) {
+                                    onSearchQueryChange("")
+                                } else {
+                                    onSearchActiveChange(false)
+                                }
                             },
-                            shapes = IconButtonDefaults.shapes()
+                            highlighted = searchQuery.isNotEmpty(),
+                            containerColor = if (searchQuery.isNotEmpty()) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceBright
+                            },
+                            contentColor = if (searchQuery.isNotEmpty()) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back)
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(
+                                    if (searchQuery.isNotEmpty()) R.string.clear_search else R.string.close_search
+                                )
                             )
                         }
                     }
-                )
+                }
             } else {
                 LargeFlexibleTopAppBar(
                     title = {
@@ -568,55 +618,43 @@ fun HomeScreen(
                     colors = filionTopAppBarColors(),
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        if (localModels.isNotEmpty()) {
-                            IconButton(
+                        val showSearch = localModels.isNotEmpty()
+                        val actionCount = if (showSearch) 2 else 1
+                        Row(
+                            modifier = Modifier.padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (showSearch) {
+                                FilionTonalIconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        fabMenuExpanded = false
+                                        onSearchActiveChange(true)
+                                    },
+                                    containerColor = MaterialTheme.colorScheme.surfaceBright,
+                                    shape = filionConnectedGroupItemShape(0, actionCount)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = stringResource(R.string.search_models)
+                                    )
+                                }
+                            }
+                            FilionTonalIconButton(
                                 onClick = {
                                     haptics.tap()
-                                    onSearchActiveChange(true)
+                                    fabMenuExpanded = false
+                                    onOpenSettings()
                                 },
-                                shapes = IconButtonDefaults.shapes()
+                                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                                shape = filionConnectedGroupItemShape(if (showSearch) 1 else 0, actionCount)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = stringResource(R.string.search_models)
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = stringResource(R.string.open_settings)
                                 )
                             }
-                        }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                onRefresh()
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.refresh_models)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                onOpenCanvas()
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Draw,
-                                contentDescription = stringResource(R.string.canvas_title)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                onOpenSettings()
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = stringResource(R.string.open_settings)
-                            )
                         }
                     }
                 )
@@ -672,9 +710,14 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FilionSectionHeader(text = stringResource(R.string.section_folders))
-                                        TextButton(
-                                            onClick = onAddFolder,
-                                            shapes = ButtonDefaults.shapes()
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptics.tap()
+                                                onAddFolder()
+                                            },
+                                            shapes = ButtonDefaults.shapes(),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(34.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Add,
@@ -682,63 +725,70 @@ fun HomeScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(stringResource(R.string.add_folder))
+                                            Text(
+                                                text = stringResource(R.string.add_folder),
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
                                         }
                                     }
 
+                                    val showFavItem = favoriteCount > 0 || showFavoritesOnly
+                                    val filterGroupCount = 1 + (if (showFavItem) 1 else 0) + collections.size + folders.size
                                     LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                                        verticalAlignment = Alignment.CenterVertically,
                                         contentPadding = PaddingValues(vertical = 2.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
+                                        var groupIdx = 0
+                                        val allIndex = groupIdx++
                                         item(key = "folder_all") {
                                             val isAllSelected = selectedFolderUri == null &&
                                                 !showFavoritesOnly &&
                                                 selectedCollectionId == null
-                                            FilterChip(
-                                                selected = isAllSelected,
-                                                onClick = {
+                                            ToggleButton(
+                                                checked = isAllSelected,
+                                                onCheckedChange = {
                                                     haptics.tap()
                                                     onShowFavoritesOnlyChange(false)
                                                     onSelectedCollectionIdChange(null)
                                                     onSelectedFolderUriChange(null)
                                                 },
-                                                label = {
+                                                shapes = filionConnectedShapes(allIndex, filterGroupCount),
+                                                colors = filionConnectedToggleColors(),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(38.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.FolderOpen,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = stringResource(R.string.all_folders),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                                if (localModels.isNotEmpty()) {
+                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        stringResource(R.string.all_folders),
-                                                        fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal
+                                                        text = localModels.size.toString(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold
                                                     )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.FolderOpen,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                trailingIcon = if (localModels.isNotEmpty()) {
-                                                    {
-                                                        Text(
-                                                            text = localModels.size.toString(),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                } else null,
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                ),
-                                                shape = CircleShape
-                                            )
+                                                }
+                                            }
                                         }
 
-                                        if (favoriteCount > 0 || showFavoritesOnly) {
+                                        if (showFavItem) {
+                                            val favIndex = groupIdx++
                                             item(key = "folder_favorites") {
-                                                FilterChip(
-                                                    selected = showFavoritesOnly,
-                                                    onClick = {
+                                                ToggleButton(
+                                                    checked = showFavoritesOnly,
+                                                    onCheckedChange = {
                                                         haptics.tap()
                                                         val next = !showFavoritesOnly
                                                         onShowFavoritesOnlyChange(next)
@@ -747,191 +797,195 @@ fun HomeScreen(
                                                             onSelectedCollectionIdChange(null)
                                                         }
                                                     },
-                                                    label = {
-                                                        Text(
-                                                            stringResource(R.string.favorites),
-                                                            fontWeight = if (showFavoritesOnly) FontWeight.Bold else FontWeight.Normal
-                                                        )
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Star,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    },
-                                                    trailingIcon = {
-                                                        Text(
-                                                            text = favoriteCount.toString(),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    },
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                    ),
-                                                    shape = CircleShape
-                                                )
+                                                    shapes = filionConnectedShapes(favIndex, filterGroupCount),
+                                                    colors = filionConnectedToggleColors(),
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(38.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.favorites),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = if (showFavoritesOnly) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = favoriteCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                         }
 
-                                        items(collections, key = { "col_${it.id}" }) { col ->
+                                        val colBaseIdx = groupIdx
+                                        groupIdx += collections.size
+                                        itemsIndexed(collections, key = { _, col -> "col_${col.id}" }) { offset, col ->
                                             val isColSelected = !showFavoritesOnly && selectedCollectionId == col.id
                                             val colCount = localModels.count { it.canonicalKey in col.modelKeys }
-                                            FilterChip(
-                                                selected = isColSelected,
-                                                onClick = {
+                                            ToggleButton(
+                                                checked = isColSelected,
+                                                onCheckedChange = {
                                                     haptics.tap()
                                                     onShowFavoritesOnlyChange(false)
                                                     onSelectedFolderUriChange(null)
                                                     onSelectedCollectionIdChange(if (isColSelected) null else col.id)
                                                 },
-                                                label = {
-                                                    Text(
-                                                        text = col.name,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        fontWeight = if (isColSelected) FontWeight.Bold else FontWeight.Normal
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CollectionsBookmark,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                trailingIcon = {
-                                                    Text(
-                                                        text = colCount.toString(),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                ),
-                                                shape = CircleShape
-                                            )
+                                                shapes = filionConnectedShapes(colBaseIdx + offset, filterGroupCount),
+                                                colors = filionConnectedToggleColors(),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(38.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CollectionsBookmark,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = col.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    fontWeight = if (isColSelected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = colCount.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
 
-                                        items(folders, key = { it.uri.toString() }) { folder ->
+                                        val folderBaseIdx = groupIdx
+                                        itemsIndexed(folders, key = { _, folder -> folder.uri.toString() }) { offset, folder ->
                                             val folderUriStr = folder.uri.toString()
                                             val isFolderSelected = !showFavoritesOnly &&
                                                 selectedCollectionId == null &&
                                                 selectedFolderUri == folderUriStr
                                             val folderModelCount = folderModelCounts[folderUriStr] ?: 0
-                                            FilterChip(
-                                                selected = isFolderSelected,
-                                                onClick = {
+                                            ToggleButton(
+                                                checked = isFolderSelected,
+                                                onCheckedChange = {
                                                     haptics.tap()
                                                     onShowFavoritesOnlyChange(false)
                                                     onSelectedCollectionIdChange(null)
                                                     onSelectedFolderUriChange(if (isFolderSelected) null else folderUriStr)
                                                 },
-                                                label = {
-                                                    Text(
-                                                        text = folder.displayName,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        fontWeight = if (isFolderSelected) FontWeight.Bold else FontWeight.Normal
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Folder,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                trailingIcon = {
-                                                    Text(
-                                                        text = folderModelCount.toString(),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                ),
-                                                shape = CircleShape
-                                            )
+                                                shapes = filionConnectedShapes(folderBaseIdx + offset, filterGroupCount),
+                                                colors = filionConnectedToggleColors(),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(38.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Folder,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = folder.displayName,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    fontWeight = if (isFolderSelected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = folderModelCount.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
 
                                         item(key = "manage_collections") {
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = {
-                                                    haptics.tap()
-                                                    collectionsSheetTargets = emptySet()
-                                                },
-                                                label = { Text(stringResource(R.string.collections)) },
-                                                leadingIcon = {
+                                            Row {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        collectionsSheetTargets = emptySet()
+                                                    },
+                                                    shapes = ButtonDefaults.shapes(),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(38.dp)
+                                                ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Add,
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(18.dp)
+                                                        modifier = Modifier.size(16.dp)
                                                     )
-                                                },
-                                                shape = CircleShape
-                                            )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.collections),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
 
                                     if (formatCounts.size > 1) {
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        val formatTotal = formatCounts.size + 1
                                         LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             item(key = "format_all") {
                                                 val allFmt = selectedFormatBadge == null
-                                                FilterChip(
-                                                    selected = allFmt,
-                                                    onClick = {
+                                                ToggleButton(
+                                                    checked = allFmt,
+                                                    onCheckedChange = {
                                                         haptics.tap()
                                                         onSelectedFormatBadgeChange(null)
                                                     },
-                                                    label = {
-                                                        Text(
-                                                            stringResource(R.string.format_all),
-                                                            style = MaterialTheme.typography.labelMedium
-                                                        )
-                                                    },
-                                                    shape = CircleShape,
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    shapes = filionConnectedShapes(0, formatTotal),
+                                                    colors = filionConnectedToggleColors(secondary = true),
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(34.dp)
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.format_all),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (allFmt) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        softWrap = false
                                                     )
-                                                )
+                                                }
                                             }
-                                            items(formatCounts, key = { "fmt_${it.key}" }) { (badge, count) ->
+                                            itemsIndexed(formatCounts, key = { _, entry -> "fmt_${entry.key}" }) { idx, (badge, count) ->
                                                 val selected = selectedFormatBadge == badge
-                                                FilterChip(
-                                                    selected = selected,
-                                                    onClick = {
+                                                ToggleButton(
+                                                    checked = selected,
+                                                    onCheckedChange = {
                                                         haptics.tap()
                                                         onSelectedFormatBadgeChange(if (selected) null else badge)
                                                     },
-                                                    label = {
-                                                        Text(
-                                                            "$badge • $count",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                                        )
-                                                    },
-                                                    shape = CircleShape,
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    shapes = filionConnectedShapes(idx + 1, formatTotal),
+                                                    colors = filionConnectedToggleColors(secondary = true),
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(34.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "$badge • $count",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        softWrap = false
                                                     )
-                                                )
+                                                }
                                             }
                                         }
                                     }
@@ -955,14 +1009,19 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FilionSectionHeader(text = stringResource(R.string.recently_opened))
-                                        TextButton(
+                                        FilledTonalButton(
                                             onClick = {
                                                 haptics.tap()
                                                 showClearRecentsConfirm = true
                                             },
-                                            shapes = ButtonDefaults.shapes()
+                                            shapes = ButtonDefaults.shapes(),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(34.dp)
                                         ) {
-                                            Text(stringResource(R.string.clear_recents))
+                                            Text(
+                                                text = stringResource(R.string.clear_recents),
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
                                         }
                                     }
 
@@ -1118,118 +1177,168 @@ fun HomeScreen(
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (!isSearchActive && (selectedFolderItem != null || selectedCollection != null || selectedFormatBadge != null || showFavoritesOnly)) {
-                                        TextButton(
+                                        FilledTonalButton(
                                             onClick = {
+                                                haptics.tap()
                                                 onShowFavoritesOnlyChange(false)
                                                 onSelectedCollectionIdChange(null)
                                                 onSelectedFormatBadgeChange(null)
                                                 onSelectedFolderUriChange(null)
                                             },
-                                            shapes = ButtonDefaults.shapes()
+                                            shapes = ButtonDefaults.shapes(),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(36.dp)
                                         ) {
-                                            Text(stringResource(R.string.show_all))
+                                            Text(
+                                                text = stringResource(R.string.show_all),
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
                                         }
                                     } else if (!isSearchActive && folders.isEmpty()) {
-                                        TextButton(
-                                            onClick = onAddFolder,
-                                            shapes = ButtonDefaults.shapes()
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptics.tap()
+                                                onAddFolder()
+                                            },
+                                            shapes = ButtonDefaults.shapes(),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(36.dp)
                                         ) {
                                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(stringResource(R.string.add_folder))
-                                        }
-                                    }
-
-                                    if (!isSearchActive && localModels.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = {
-                                                haptics.tap()
-                                                showOverviewSheet = true
-                                            },
-                                            shapes = IconButtonDefaults.shapes()
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Insights,
-                                                contentDescription = stringResource(R.string.library_overview),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            Text(
+                                                text = stringResource(R.string.add_folder),
+                                                style = MaterialTheme.typography.labelLarge
                                             )
                                         }
                                     }
 
-                                    if (displayedModels.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = {
-                                                haptics.tap()
-                                                onViewModeChange(
-                                                    if (viewMode == HomeViewMode.LIST) HomeViewMode.GRID else HomeViewMode.LIST
-                                                )
-                                            },
-                                            shapes = IconButtonDefaults.shapes()
-                                        ) {
-                                            Icon(
-                                                imageVector = if (viewMode == HomeViewMode.LIST) {
-                                                    Icons.Default.GridView
-                                                } else {
-                                                    Icons.AutoMirrored.Filled.ViewList
-                                                },
-                                                contentDescription = stringResource(
-                                                    if (viewMode == HomeViewMode.LIST) {
-                                                        R.string.view_mode_grid
-                                                    } else {
-                                                        R.string.view_mode_list
-                                                    }
-                                                ),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                                    val showInsightsBtn = !isSearchActive && localModels.isNotEmpty()
+                                    val showViewBtn = displayedModels.isNotEmpty()
+                                    val showSortBtn = displayedModels.size > 1
+                                    val headerBtnCount = (if (showInsightsBtn) 1 else 0) +
+                                        (if (showViewBtn) 1 else 0) +
+                                        (if (showSortBtn) 1 else 0)
 
-                                    if (displayedModels.size > 1) {
-                                        Box {
-                                            IconButton(
-                                                onClick = {
-                                                    haptics.tap()
-                                                    sortMenuExpanded = true
-                                                },
-                                                shapes = IconButtonDefaults.shapes()
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                                                    contentDescription = stringResource(R.string.sort_models),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            DropdownMenuPopup(
-                                                expanded = sortMenuExpanded,
-                                                onDismissRequest = { sortMenuExpanded = false }
-                                            ) {
-                                                val sortOptions = listOf(
-                                                    ModelSortOrder.NAME_ASC to R.string.sort_name_asc,
-                                                    ModelSortOrder.NAME_DESC to R.string.sort_name_desc,
-                                                    ModelSortOrder.SIZE_DESC to R.string.sort_size_desc,
-                                                    ModelSortOrder.SIZE_ASC to R.string.sort_size_asc
-                                                )
-                                                DropdownMenuGroup(
-                                                    shapes = MenuDefaults.groupShape(0, 1),
-                                                    containerColor = MenuDefaults.groupVibrantContainerColor
+                                    if (headerBtnCount > 0) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                                        ) {
+                                            var hIdx = 0
+                                            if (showInsightsBtn) {
+                                                val idx = hIdx++
+                                                FilionTonalIconButton(
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        showOverviewSheet = true
+                                                    },
+                                                    containerColor = MaterialTheme.colorScheme.surfaceBright,
+                                                    shape = filionConnectedGroupItemShape(idx, headerBtnCount),
+                                                    modifier = Modifier.size(38.dp)
                                                 ) {
-                                                    sortOptions.forEachIndexed { index, (order, labelRes) ->
-                                                        DropdownMenuItem(
-                                                            onClick = {
-                                                                haptics.tap()
-                                                                onSortOrderChange(order)
-                                                                sortMenuExpanded = false
-                                                            },
-                                                            text = { Text(stringResource(labelRes)) },
-                                                            trailingContent = if (sortOrder == order) {
-                                                                { Icon(Icons.Default.Check, contentDescription = null) }
-                                                            } else null,
-                                                            shape = MenuDefaults.itemShape(index, sortOptions.size).shape,
-                                                            colors = MenuDefaults.itemVibrantColors()
+                                                    Icon(
+                                                        imageVector = Icons.Default.Insights,
+                                                        contentDescription = stringResource(R.string.library_overview),
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (showViewBtn) {
+                                                val idx = hIdx++
+                                                val isGrid = viewMode == HomeViewMode.GRID
+                                                FilionTonalIconButton(
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        onViewModeChange(
+                                                            if (viewMode == HomeViewMode.LIST) HomeViewMode.GRID else HomeViewMode.LIST
                                                         )
+                                                    },
+                                                    highlighted = isGrid,
+                                                    containerColor = if (isGrid) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceBright
+                                                    },
+                                                    shape = filionConnectedGroupItemShape(idx, headerBtnCount),
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (viewMode == HomeViewMode.LIST) {
+                                                            Icons.Default.GridView
+                                                        } else {
+                                                            Icons.AutoMirrored.Filled.ViewList
+                                                        },
+                                                        contentDescription = stringResource(
+                                                            if (viewMode == HomeViewMode.LIST) {
+                                                                R.string.view_mode_grid
+                                                            } else {
+                                                                R.string.view_mode_list
+                                                            }
+                                                        ),
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (showSortBtn) {
+                                                val idx = hIdx
+                                                val isCustomSort = sortOrder != ModelSortOrder.NAME_ASC
+                                                Box {
+                                                    FilionTonalIconButton(
+                                                        onClick = {
+                                                            haptics.tap()
+                                                            sortMenuExpanded = true
+                                                        },
+                                                        highlighted = isCustomSort || sortMenuExpanded,
+                                                        containerColor = if (isCustomSort || sortMenuExpanded) {
+                                                            MaterialTheme.colorScheme.primaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceBright
+                                                        },
+                                                        shape = filionConnectedGroupItemShape(idx, headerBtnCount),
+                                                        modifier = Modifier.size(38.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                                                            contentDescription = stringResource(R.string.sort_models),
+                                                            modifier = Modifier.size(19.dp)
+                                                        )
+                                                    }
+                                                    DropdownMenuPopup(
+                                                        expanded = sortMenuExpanded,
+                                                        onDismissRequest = { sortMenuExpanded = false }
+                                                    ) {
+                                                        val sortOptions = listOf(
+                                                            ModelSortOrder.NAME_ASC to R.string.sort_name_asc,
+                                                            ModelSortOrder.NAME_DESC to R.string.sort_name_desc,
+                                                            ModelSortOrder.SIZE_DESC to R.string.sort_size_desc,
+                                                            ModelSortOrder.SIZE_ASC to R.string.sort_size_asc
+                                                        )
+                                                        DropdownMenuGroup(
+                                                            shapes = MenuDefaults.groupShape(0, 1),
+                                                            containerColor = MenuDefaults.groupVibrantContainerColor
+                                                        ) {
+                                                            sortOptions.forEachIndexed { index, (order, labelRes) ->
+                                                                DropdownMenuItem(
+                                                                    onClick = {
+                                                                        haptics.tap()
+                                                                        onSortOrderChange(order)
+                                                                        sortMenuExpanded = false
+                                                                    },
+                                                                    text = { Text(stringResource(labelRes)) },
+                                                                    trailingContent = if (sortOrder == order) {
+                                                                        { Icon(Icons.Default.Check, contentDescription = null) }
+                                                                    } else null,
+                                                                    shape = MenuDefaults.itemShape(index, sortOptions.size).shape,
+                                                                    colors = MenuDefaults.itemVibrantColors()
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1474,16 +1583,122 @@ fun HomeScreen(
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = 16.dp,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
-                    )
+            AnimatedVisibility(
+                visible = fabMenuExpanded,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize()
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            fabMenuExpanded = false
+                        }
+                )
+            }
+
+            if (!isSearchActive && !isSelectionMode) {
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = navBottom + 4.dp)
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            haptics.tap()
+                            scope.launch {
+                                listState.animateScrollToItem(0)
+                            }
+                        },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier
+                            .padding(end = 16.dp)
+                            .animateFloatingActionButton(
+                                visible = showScrollToTop && !fabMenuExpanded,
+                                alignment = Alignment.BottomEnd
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.scroll_to_top)
+                        )
+                    }
+
+                    FloatingActionButtonMenu(
+                        expanded = fabMenuExpanded,
+                        button = {
+                            ToggleFloatingActionButton(
+                                checked = fabMenuExpanded,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    fabMenuExpanded = it
+                                },
+                                containerColor = ToggleFloatingActionButtonDefaults.containerColor(
+                                    initialColor = MaterialTheme.colorScheme.primaryContainer,
+                                    finalColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                val iconVector = if (checkedProgress > 0.5f) Icons.Default.Close else Icons.Default.Add
+                                Icon(
+                                    imageVector = iconVector,
+                                    contentDescription = stringResource(R.string.fab_menu_toggle),
+                                    modifier = Modifier.animateIcon(
+                                        checkedProgress = { checkedProgress },
+                                        color = ToggleFloatingActionButtonDefaults.iconColor(
+                                            initialColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            finalColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                    ) {
+                        FloatingActionButtonMenuItem(
+                            onClick = {
+                                haptics.tap()
+                                fabMenuExpanded = false
+                                onSelectFile()
+                            },
+                            icon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                            text = { Text(stringResource(R.string.open_model)) },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        FloatingActionButtonMenuItem(
+                            onClick = {
+                                haptics.tap()
+                                fabMenuExpanded = false
+                                onOpenCanvas()
+                            },
+                            icon = { Icon(Icons.Default.Draw, contentDescription = null) },
+                            text = { Text(stringResource(R.string.canvas_title)) },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        FloatingActionButtonMenuItem(
+                            onClick = {
+                                haptics.tap()
+                                fabMenuExpanded = false
+                                onAddFolder()
+                            },
+                            icon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null) },
+                            text = { Text(stringResource(R.string.add_folder)) },
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            } else if (showScrollToTop) {
                 SmallFloatingActionButton(
                     onClick = {
                         haptics.tap()
@@ -1494,33 +1709,20 @@ fun HomeScreen(
                     shape = CircleShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.animateFloatingActionButton(
-                        visible = showScrollToTop,
-                        alignment = Alignment.BottomEnd
-                    )
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = 16.dp,
+                            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                        )
+                        .animateFloatingActionButton(
+                            visible = true,
+                            alignment = Alignment.BottomEnd
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = stringResource(R.string.scroll_to_top)
-                    )
-                }
-
-                if (!isSearchActive && !isSelectionMode) {
-                    SmallExtendedFloatingActionButton(
-                        onClick = {
-                            haptics.tap()
-                            onSelectFile()
-                        },
-                        expanded = !showScrollToTop,
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.FolderOpen,
-                                contentDescription = stringResource(R.string.open_model)
-                            )
-                        },
-                        text = { Text(stringResource(R.string.open_model)) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }

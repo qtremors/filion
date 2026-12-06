@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.5
+> **Version:** 0.2.6
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.6] - 2026-12-06
+
+- Fixed the Home Sort button and right-edge row menus not responding at rest by updating `FilionFastScrollbar` to attach pointer handlers only while visible (with a 1.2 s post-scroll hold and narrower 28 dp edge strip).
+- Replaced the Home top bar Refresh and Canvas buttons with an official Material 3 Expressive `FloatingActionButtonMenu` (`ToggleFloatingActionButton` + staggered `Open 3D Model`, `Canvas`, and `Add Folder` menu items with click-to-dismiss scrim), leaving a clean connected Search and Settings button pair on top.
+- Rebuilt the Home Search bar with separate circular tonal containers for Back and Clear/Close flanking the pill search field, plus matching circular tonal navigation and header action containers across Selection Mode, Settings, About, Privacy, Licenses, and Canvas Crop & Export.
+- Upgraded all filter, toolbar, and option rows across Home (Folders/Collections, Formats, Overview/View/Sort), Canvas Crop & Export (Aspect Ratio, Background, Save PNG/PDF), Canvas Tool Panels (Pen Size, Pen Style, Eraser Size, Shapes, Fonts, Background Patterns), 3D Viewer drawers (including Animation Clips), Settings, and Playlist Sheet into high-contrast Material 3 Expressive Connected Button Groups, eliminating every legacy `FilterChip`.
+- Improved Canvas Sketchbook preview thumbnails to render full-scene downscaled snapshots so strokes stay visible in the gallery.
+- Zoomed in the adaptive launcher icon foreground (`12dp` inset), scaled the monochrome icon to the adaptive safe zone, and added a dedicated `288dp` `ic_splash_icon` vector (`0.60` scale) so the splash screen logo floats cleanly inside Android's splash mask without clipping.
 
 ## [0.2.5] - 2026-12-06
 

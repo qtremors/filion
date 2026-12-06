@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,8 +60,6 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -72,6 +71,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -686,23 +687,25 @@ internal fun ModelViewerControlDrawer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                                 ) {
                                     animationNames.forEachIndexed { idx, clipName ->
                                         val selected = state.activeAnimationIndex == idx
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = {
+                                        ToggleButton(
+                                            checked = selected,
+                                            onCheckedChange = {
                                                 haptics.tap()
                                                 onStateChange(state.copy(activeAnimationIndex = idx))
                                             },
-                                            label = { Text(clipName, maxLines = 1, softWrap = false) },
-                                            shape = CircleShape,
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        )
+                                            shapes = filionConnectedShapes(idx, animationNames.size),
+                                            colors = filionConnectedToggleColors(
+                                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(36.dp)
+                                        ) {
+                                            Text(clipName, maxLines = 1, softWrap = false)
+                                        }
                                     }
                                 }
                             }
@@ -737,11 +740,10 @@ internal fun ModelViewerControlDrawer(
                                         onStateChange(state.copy(autoRotateSpeed = speed))
                                     },
                                     modifier = Modifier.weight(1f),
-                                    shapes = when (index) {
-                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    }
+                                    shapes = filionConnectedShapes(index, presets.size),
+                                    colors = filionConnectedToggleColors(
+                                        uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                    )
                                 ) {
                                     Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -790,11 +792,10 @@ internal fun ModelViewerControlDrawer(
                                     onStateChange(state.copy(zoomScale = zoom))
                                 },
                                 modifier = Modifier.weight(1f),
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    zoomPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                shapes = filionConnectedShapes(index, zoomPresets.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
                             ) {
                                 Text(
                                     text = stringResource(R.string.model_viewer_zoom_value, (zoom * 100).roundToInt()),
@@ -827,11 +828,10 @@ internal fun ModelViewerControlDrawer(
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp),
                                 modifier = Modifier.weight(1f),
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    anglePresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                shapes = filionConnectedShapes(index, anglePresets.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
                             ) {
                                 Text(
                                     text = preset.label(),
@@ -854,22 +854,23 @@ internal fun ModelViewerControlDrawer(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
-                            selected = false,
+                        FilledTonalButton(
                             onClick = {
                                 haptics.tap()
                                 onSaveBookmark()
                             },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.model_viewer_save_view), maxLines = 1, softWrap = false) },
-                            shape = CircleShape
-                        )
+                            shapes = ButtonDefaults.shapes(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.model_viewer_save_view), maxLines = 1, softWrap = false)
+                        }
                         bookmarks.forEach { bookmark ->
                             InputChip(
                                 selected = false,
@@ -950,11 +951,10 @@ internal fun ModelViewerControlDrawer(
                                     onStateChange(state.copy(lightBrightness = level))
                                 },
                                 modifier = Modifier.weight(1f),
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    brightnessPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                shapes = filionConnectedShapes(index, brightnessPresets.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
                             ) {
                                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -990,11 +990,10 @@ internal fun ModelViewerControlDrawer(
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp),
                                 modifier = Modifier.weight(1f),
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    lightPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                shapes = filionConnectedShapes(index, lightPresets.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
                             ) {
                                 Text(preset.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1020,11 +1019,10 @@ internal fun ModelViewerControlDrawer(
                                     onStateChange(state.copy(backgroundMode = mode))
                                 },
                                 modifier = Modifier.weight(1f),
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                shapes = filionConnectedShapes(index, modes.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
                             ) {
                                 Text(mode.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1111,11 +1109,10 @@ internal fun ModelViewerControlDrawer(
                                         onStateChange(state.copy(renderMode = rMode))
                                     },
                                     modifier = Modifier.weight(1f),
-                                    shapes = when (index) {
-                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        renderModes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    }
+                                    shapes = filionConnectedShapes(index, renderModes.size),
+                                    colors = filionConnectedToggleColors(
+                                        uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                    )
                                 ) {
                                     Text(rMode.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }

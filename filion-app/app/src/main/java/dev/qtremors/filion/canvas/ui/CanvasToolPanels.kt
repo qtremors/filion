@@ -15,10 +15,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,10 +39,9 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -47,6 +50,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -159,7 +165,7 @@ fun CanvasWidthPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
                     val presets = listOf(
                         2f to stringResource(R.string.canvas_preset_fine),
@@ -167,29 +173,30 @@ fun CanvasWidthPanel(
                         14f to stringResource(R.string.canvas_preset_medium),
                         28f to stringResource(R.string.canvas_preset_bold)
                     )
-                    presets.forEach { (width, label) ->
+                    presets.forEachIndexed { index, (width, label) ->
                         val selected = kotlin.math.abs(strokeWidth - width) < 1.5f
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onStrokeWidthChange(width) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width.dp.coerceIn(4.dp, 16.dp))
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                             else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                )
-                            },
-                            label = { Text(label, maxLines = 1, softWrap = false) },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ToggleButton(
+                            checked = selected,
+                            onCheckedChange = { onStrokeWidthChange(width) },
+                            shapes = filionConnectedShapes(index, presets.size),
+                            colors = filionConnectedToggleColors(
+                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width.dp.coerceIn(4.dp, 14.dp))
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                             )
-                        )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(label, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
 
@@ -203,34 +210,37 @@ fun CanvasWidthPanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                     ) {
-                        PenStyle.entries.forEach { style ->
+                        val styles = PenStyle.entries
+                        styles.forEachIndexed { index, style ->
                             val (styleIcon, styleLabel) = when (style) {
                                 PenStyle.NORMAL -> Icons.Default.Draw to stringResource(R.string.canvas_style_normal)
                                 PenStyle.SMOOTH -> Icons.Default.Gesture to stringResource(R.string.canvas_style_smooth)
                                 PenStyle.ROUGH -> Icons.Default.Grain to stringResource(R.string.canvas_style_rough)
                             }
-                            FilterChip(
-                                selected = penStyle == style,
-                                onClick = { onPenStyleChange(style) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = styleIcon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                label = { Text(styleLabel, maxLines = 1, softWrap = false) },
-                                shape = CircleShape,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ToggleButton(
+                                checked = penStyle == style,
+                                onCheckedChange = { onPenStyleChange(style) },
+                                shapes = filionConnectedShapes(index, styles.size),
+                                colors = filionConnectedToggleColors(
+                                    secondary = true,
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = styleIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(styleLabel, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
@@ -309,28 +319,30 @@ fun CanvasEraserPanel(
                 )
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
                     val presets = listOf(
                         16f to stringResource(R.string.canvas_eraser_small),
                         28f to stringResource(R.string.canvas_eraser_medium),
                         48f to stringResource(R.string.canvas_eraser_large)
                     )
-                    presets.forEach { (radius, label) ->
+                    presets.forEachIndexed { index, (radius, label) ->
                         val selected = kotlin.math.abs(eraserRadius - radius) < 3f
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onEraserRadiusChange(radius) },
-                            label = { Text(label, maxLines = 1, softWrap = false) },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
+                        ToggleButton(
+                            checked = selected,
+                            onCheckedChange = { onEraserRadiusChange(radius) },
+                            shapes = filionConnectedShapes(index, presets.size),
+                            colors = filionConnectedToggleColors(
+                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                        ) {
+                            Text(label, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -403,32 +415,34 @@ fun CanvasShapePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
-                    CanvasShapeType.entries.forEach { shape ->
+                    val shapes = CanvasShapeType.entries
+                    shapes.forEachIndexed { index, shape ->
                         val (icon, label) = when (shape) {
                             CanvasShapeType.LINE -> Icons.Default.HorizontalRule to stringResource(R.string.canvas_shape_line)
                             CanvasShapeType.RECTANGLE -> Icons.Default.CropSquare to stringResource(R.string.canvas_shape_rectangle)
                             CanvasShapeType.CIRCLE -> Icons.Default.Circle to stringResource(R.string.canvas_shape_circle)
                             CanvasShapeType.TRIANGLE -> Icons.Default.ChangeHistory to stringResource(R.string.canvas_shape_triangle)
                         }
-                        FilterChip(
-                            selected = shapeType == shape,
-                            onClick = { onShapeTypeChange(shape) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            label = { Text(label, maxLines = 1, softWrap = false) },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ToggleButton(
+                            checked = shapeType == shape,
+                            onCheckedChange = { onShapeTypeChange(shape) },
+                            shapes = filionConnectedShapes(index, shapes.size),
+                            colors = filionConnectedToggleColors(
+                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
-                        )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(label, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
 
@@ -713,7 +727,7 @@ fun CanvasTextOptionsPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                     ) {
                         val fontOptions = listOf(
                             CanvasFontStyle.SANS to stringResource(R.string.canvas_font_sans),
@@ -721,16 +735,19 @@ fun CanvasTextOptionsPanel(
                             CanvasFontStyle.SERIF to stringResource(R.string.canvas_font_serif),
                             CanvasFontStyle.MONOSPACE to stringResource(R.string.canvas_font_mono)
                         )
-                        fontOptions.forEach { (style, label) ->
-                            FilterChip(
-                                selected = selectedItem.fontStyle == style,
-                                onClick = { onFontStyleChange(style) },
-                                label = { Text(label, maxLines = 1, softWrap = false) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
+                        fontOptions.forEachIndexed { index, (style, label) ->
+                            ToggleButton(
+                                checked = selectedItem.fontStyle == style,
+                                onCheckedChange = { onFontStyleChange(style) },
+                                shapes = filionConnectedShapes(index, fontOptions.size),
+                                colors = filionConnectedToggleColors(
+                                    uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Text(label, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }

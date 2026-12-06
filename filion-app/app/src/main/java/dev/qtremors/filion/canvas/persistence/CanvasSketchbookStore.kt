@@ -132,23 +132,25 @@ object CanvasSketchbookStore {
             underlayFile.delete()
         }
 
-        // Render compact preview thumbnail
+        // Render full canvas scene and downscale cleanly into a compact preview thumbnail
         val thumbFile = File(dir, THUMB_NAME)
         runCatching {
-            val preview = CanvasExportHelper.renderToBitmap(
+            val fullPreview = CanvasExportHelper.renderToBitmap(
                 strokes = strokes,
                 textItems = textItems,
                 backgroundMode = backgroundMode,
-                width = 240,
-                height = 320,
+                width = 960,
+                height = 1280,
                 isDarkTheme = isDarkTheme,
                 customBackgroundColor = customBackgroundColor,
                 underlayImage = underlayImage
             )
+            val scaled = Bitmap.createScaledBitmap(fullPreview, 240, 320, true)
+            if (scaled !== fullPreview) fullPreview.recycle()
             FileOutputStream(thumbFile).use { out ->
-                preview.compress(Bitmap.CompressFormat.PNG, 90, out)
+                scaled.compress(Bitmap.CompressFormat.PNG, 90, out)
             }
-            preview.recycle()
+            scaled.recycle()
         }
 
         val summary = SketchProjectSummary(

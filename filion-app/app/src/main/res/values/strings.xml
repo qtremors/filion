@@ -409,4 +409,6 @@
     <string name="canvas_sketch_switched">Opened %1$s</string>
     <string name="canvas_sketch_created">Created %1$s</string>
     <string name="canvas_sketch_copy_name">%1$s Copy</string>
+    <string name="fab_menu_toggle">Quick Actions</string>
+    <string name="close_search">Close search</string>
 </resources>

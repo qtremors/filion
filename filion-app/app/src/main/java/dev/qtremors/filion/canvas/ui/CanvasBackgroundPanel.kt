@@ -51,6 +51,8 @@ import dev.qtremors.filion.R
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 import dev.qtremors.filion.ui.FilionSlider
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 
 data class BgColorOption(
@@ -137,13 +139,12 @@ fun CanvasBackgroundPanel(
                                 onModeChange(mode)
                             },
                             modifier = Modifier.weight(1f),
-                            shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                patterns.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            }
+                            shapes = filionConnectedShapes(index, patterns.size),
+                            colors = filionConnectedToggleColors(
+                                uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
                         ) {
-                            Text(label)
+                            Text(label, maxLines = 1, softWrap = false)
                         }
                     }
                 }

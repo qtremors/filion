@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.LocalReducedMotionEnabled
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlin.math.abs
 
@@ -175,6 +176,16 @@ fun FilionFastScrollbar(
         )
     }
 
+    var keepVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(isScrollInProgress, isDirectInteraction) {
+        if (isScrollInProgress || isDirectInteraction) {
+            keepVisible = true
+        } else {
+            delay(1200)
+            keepVisible = false
+        }
+    }
+
     val thumbColor by animateColorAsState(
         targetValue = if (isDirectInteraction) {
             MaterialTheme.colorScheme.primary
@@ -185,7 +196,7 @@ fun FilionFastScrollbar(
         label = "filionScrollbarThumbColor"
     )
     val scrollbarAlphaState = animateFloatAsState(
-        targetValue = if (isDirectInteraction || isScrollInProgress) 1f else 0f,
+        targetValue = if (keepVisible || isDirectInteraction || isScrollInProgress) 1f else 0f,
         animationSpec = FilionMotion.rememberTween(180),
         label = "filionScrollbarAlpha"
     )
@@ -204,7 +215,7 @@ fun FilionFastScrollbar(
 
     BoxWithConstraints(
         modifier = modifier
-            .width(48.dp)
+            .width(28.dp)
             .padding(contentPadding)
             .graphicsLayer { alpha = scrollbarAlphaState.value }
             .testTag("filion_fast_scrollbar")
@@ -226,63 +237,63 @@ fun FilionFastScrollbar(
             pendingTarget.tryEmit(scrollbarState.indexForFraction(fraction))
         }
 
-        val dragModifier = Modifier
-            .pointerInput(totalItems) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        isPressed = true
-                        haptics.dragStart()
-                        val thumbHeightPx = thumbHeight.toPx()
-                        val handleTop = activeFraction * (size.height - thumbHeightPx).coerceAtLeast(1f)
-                        grabOffsetPx = if (offset.y in handleTop..(handleTop + thumbHeightPx)) {
-                            offset.y - handleTop
-                        } else {
-                            thumbHeightPx / 2f
-                        }
-                        updateFromTouch(offset.y, size.height.toFloat(), thumbHeightPx)
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        isPressed = false
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        isPressed = false
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        updateFromTouch(change.position.y, size.height.toFloat(), thumbHeight.toPx())
-                    }
-                )
-            }
-            .then(
-                if (isInteractive) {
-                    Modifier.pointerInput(totalItems) {
-                        detectTapGestures(
-                            onPress = {
-                                isPressed = true
-                                try {
-                                    awaitRelease()
-                                } finally {
-                                    isPressed = false
-                                }
-                            },
-                            onTap = { offset ->
-                                grabOffsetPx = thumbHeight.toPx() / 2f
-                                updateFromTouch(offset.y, size.height.toFloat(), thumbHeight.toPx())
+        // Attach pointer handlers ONLY while visible so resting right-edge buttons (Sort, More)
+        // never have their taps intercepted by an invisible scrollbar overlay.
+        val dragModifier = if (isInteractive) {
+            Modifier
+                .pointerInput(totalItems) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            isPressed = true
+                            haptics.dragStart()
+                            val thumbHeightPx = thumbHeight.toPx()
+                            val handleTop = activeFraction * (size.height - thumbHeightPx).coerceAtLeast(1f)
+                            grabOffsetPx = if (offset.y in handleTop..(handleTop + thumbHeightPx)) {
+                                offset.y - handleTop
+                            } else {
+                                thumbHeightPx / 2f
                             }
-                        )
-                    }
-                } else {
-                    Modifier
+                            updateFromTouch(offset.y, size.height.toFloat(), thumbHeightPx)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            isPressed = false
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            isPressed = false
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            updateFromTouch(change.position.y, size.height.toFloat(), thumbHeight.toPx())
+                        }
+                    )
                 }
-            )
+                .pointerInput(totalItems) {
+                    detectTapGestures(
+                        onPress = {
+                            isPressed = true
+                            try {
+                                awaitRelease()
+                            } finally {
+                                isPressed = false
+                            }
+                        },
+                        onTap = { offset ->
+                            grabOffsetPx = thumbHeight.toPx() / 2f
+                            updateFromTouch(offset.y, size.height.toFloat(), thumbHeight.toPx())
+                        }
+                    )
+                }
+        } else {
+            Modifier
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(48.dp)
+                .width(28.dp)
                 .align(Alignment.CenterEnd)
                 .then(dragModifier)
         ) {

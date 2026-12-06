@@ -41,6 +41,7 @@ import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.FilionStaticSegmentedItem
+import dev.qtremors.filion.ui.FilionTonalIconButton
 import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
@@ -109,12 +110,13 @@ fun PrivacyScreen(
                 colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(
+                    FilionTonalIconButton(
                         onClick = {
                             haptics.tap()
                             onNavigateBack()
                         },
-                        shapes = IconButtonDefaults.shapes()
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                        modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,

@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -70,7 +75,10 @@ import dev.qtremors.filion.ui.FilionListSurface
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
 import dev.qtremors.filion.ui.FilionStaticSegmentedItem
+import dev.qtremors.filion.ui.FilionTonalIconButton
 import dev.qtremors.filion.ui.IconBadge
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import dev.qtremors.filion.ui.filionSegmentedColors
 import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.formatViewerFileSize
@@ -137,12 +145,13 @@ fun SettingsScreen(
                 colors = filionTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(
+                    FilionTonalIconButton(
                         onClick = {
                             haptics.tap()
                             onNavigateBack()
                         },
-                        shapes = IconButtonDefaults.shapes()
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                        modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -257,11 +266,10 @@ fun SettingsScreen(
                                             onDefaultViewerBackgroundChange(mode)
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shapes = when (index) {
-                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                            modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                        }
+                                        shapes = filionConnectedShapes(index, modes.size),
+                                        colors = filionConnectedToggleColors(
+                                            uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        )
                                     ) {
                                         Text(label, maxLines = 1, softWrap = false)
                                     }
@@ -319,11 +327,17 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilionSectionHeader(text = stringResource(R.string.section_scan_folders))
-                        TextButton(
-                            onClick = onAddFolder,
-                            shapes = ButtonDefaults.shapes()
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.tap()
+                                onAddFolder()
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.add_folder))
                         }
                     }
@@ -421,11 +435,10 @@ fun SettingsScreen(
                                             onCanvasHapticsLevelChange(level)
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shapes = when (index) {
-                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                            levels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                        }
+                                        shapes = filionConnectedShapes(index, levels.size),
+                                        colors = filionConnectedToggleColors(
+                                            uncheckedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        )
                                     ) {
                                         Text(label, maxLines = 1, softWrap = false)
                                     }

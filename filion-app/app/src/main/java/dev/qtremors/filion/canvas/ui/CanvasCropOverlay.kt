@@ -35,17 +35,20 @@ import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import dev.qtremors.filion.ui.FilionTonalIconButton
+import dev.qtremors.filion.ui.filionConnectedGroupItemShape
+import dev.qtremors.filion.ui.filionConnectedShapes
+import dev.qtremors.filion.ui.filionConnectedToggleColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,10 +85,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ToggleButton
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 
 enum class AspectRatioPreset(val ratio: Float?) {
@@ -235,14 +234,14 @@ fun CanvasCropOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    IconButton(
+                    FilionTonalIconButton(
                         onClick = {
                             haptics.tap()
                             onDismiss()
                         },
-                        shapes = IconButtonDefaults.shapes()
+                        containerColor = MaterialTheme.colorScheme.surfaceBright
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -267,12 +266,14 @@ fun CanvasCropOverlay(
                         }
                     }
                 }
-                TextButton(
+                FilledTonalButton(
                     onClick = {
                         haptics.tap()
                         resetCrop()
                     },
-                    shapes = ButtonDefaults.shapes()
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp)
                 ) {
                     Text(stringResource(R.string.canvas_crop_reset))
                 }
@@ -296,26 +297,27 @@ fun CanvasCropOverlay(
                     }
                     ToggleButton(
                         checked = selectedPreset == preset,
-                        onCheckedChange = { applyPreset(preset) },
+                        onCheckedChange = {
+                            haptics.tap()
+                            applyPreset(preset)
+                        },
                         modifier = Modifier.weight(1f),
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
+                        shapes = filionConnectedShapes(index, presets.size),
+                        colors = filionConnectedToggleColors(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                     ) {
                         Text(label, maxLines = 1, softWrap = false)
                     }
                 }
             }
 
-            // Background Option Chips (Original, White, Black, Transparent)
+            // Background Option Connected Toggle Group
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
                 val bgOptions = listOf(
                     ExportBackgroundOption.ORIGINAL to stringResource(R.string.canvas_bg_preset_default),
@@ -324,20 +326,20 @@ fun CanvasCropOverlay(
                     ExportBackgroundOption.TRANSPARENT to stringResource(R.string.canvas_bg_transparent_export)
                 )
 
-                bgOptions.forEach { (option, label) ->
-                    FilterChip(
-                        selected = selectedBgOption == option,
-                        onClick = {
+                bgOptions.forEachIndexed { index, (option, label) ->
+                    ToggleButton(
+                        checked = selectedBgOption == option,
+                        onCheckedChange = {
                             haptics.tap()
                             selectedBgOption = option
                         },
-                        label = { Text(label, maxLines = 1, softWrap = false) },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    )
+                        shapes = filionConnectedShapes(index, bgOptions.size),
+                        colors = filionConnectedToggleColors(secondary = true),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text(label, maxLines = 1, softWrap = false)
+                    }
                 }
             }
 
@@ -471,58 +473,66 @@ fun CanvasCropOverlay(
                 }
             }
 
-            // Bottom Actions: Save PNG, Save PDF, & Share
+            // Bottom Actions: Connected Save PNG + Save PDF group beside primary Share
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = {
-                        haptics.tap()
-                        val bmp = fullBitmap ?: return@OutlinedButton
-                        scope.launch {
-                            val cropped = buildCroppedBitmap(bmp)
-                            val result = CanvasExportHelper.saveToGallery(context, cropped)
-                            if (cropped !== bmp) cropped.recycle()
-                            if (result.isSuccess) {
-                                context.showFilionToast(resources.getString(R.string.canvas_save_success))
-                                onDismiss()
-                            } else {
-                                context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                Row(
+                    modifier = Modifier.weight(2f),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.tap()
+                            val bmp = fullBitmap ?: return@FilledTonalButton
+                            scope.launch {
+                                val cropped = buildCroppedBitmap(bmp)
+                                val result = CanvasExportHelper.saveToGallery(context, cropped)
+                                if (cropped !== bmp) cropped.recycle()
+                                if (result.isSuccess) {
+                                    context.showFilionToast(resources.getString(R.string.canvas_save_success))
+                                    onDismiss()
+                                } else {
+                                    context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                }
                             }
-                        }
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SaveAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.save), maxLines = 1)
-                }
+                        },
+                        shapes = ButtonDefaults.shapes(shape = filionConnectedGroupItemShape(0, 2)),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SaveAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.save), maxLines = 1)
+                    }
 
-                OutlinedButton(
-                    onClick = {
-                        haptics.tap()
-                        val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-                        pdfExportLauncher.launch("Filion_Sketch_$ts.pdf")
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PictureAsPdf,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.canvas_save_pdf), maxLines = 1)
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.tap()
+                            val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                            pdfExportLauncher.launch("Filion_Sketch_$ts.pdf")
+                        },
+                        shapes = ButtonDefaults.shapes(shape = filionConnectedGroupItemShape(1, 2)),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PictureAsPdf,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.canvas_save_pdf), maxLines = 1)
+                    }
                 }
 
                 Button(
