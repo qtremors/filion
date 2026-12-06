@@ -135,7 +135,7 @@ object CanvasStrokeRenderer {
                     )
                 }
             }
-            CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND -> Unit
+            CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND, CanvasTool.EYEDROPPER -> Unit
         }
     }
 
@@ -188,7 +188,7 @@ object CanvasStrokeRenderer {
                     style = Stroke(width = 2f)
                 )
             }
-            CanvasTool.TEXT, CanvasTool.HAND -> Unit
+            CanvasTool.TEXT, CanvasTool.HAND, CanvasTool.EYEDROPPER -> Unit
         }
     }
 
@@ -570,7 +570,7 @@ object CanvasStrokeRenderer {
                         }
                     }
                 }
-                CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND -> Unit
+                CanvasTool.ERASER, CanvasTool.TEXT, CanvasTool.HAND, CanvasTool.EYEDROPPER -> Unit
             }
         }
 

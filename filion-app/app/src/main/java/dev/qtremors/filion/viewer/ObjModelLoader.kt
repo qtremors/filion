@@ -2,29 +2,83 @@ package dev.qtremors.filion.viewer
 
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
 import kotlin.math.sqrt
 
 /**
+ * Parses a Wavefront `.mtl` material library into a map of material name -> linear RGB [FloatArray].
+ */
+fun parseMtlStream(inputStream: InputStream): Map<String, FloatArray> {
+    val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8), 16 * 1024)
+    val materials = mutableMapOf<String, FloatArray>()
+    var activeName: String? = null
+
+    while (true) {
+        val raw = reader.readLine() ?: break
+        val line = raw.trim()
+        if (line.isEmpty() || line[0] == '#') continue
+        when {
+            line.startsWith("newmtl ", ignoreCase = true) -> {
+                activeName = line.substring(7).trim().ifBlank { null }
+            }
+            line.startsWith("Kd ", ignoreCase = true) || line.startsWith("Kd\t", ignoreCase = true) -> {
+                val name = activeName ?: continue
+                val parts = splitWhitespace(line)
+                if (parts.size >= 4) {
+                    val r = parts[1].toFloatOrNull() ?: continue
+                    val g = parts[2].toFloatOrNull() ?: continue
+                    val b = parts[3].toFloatOrNull() ?: continue
+                    materials[name] = floatArrayOf(
+                        srgbToLinear(r),
+                        srgbToLinear(g),
+                        srgbToLinear(b)
+                    )
+                }
+            }
+        }
+    }
+    return materials
+}
+
+/**
  * Parses Wavefront OBJ bytes into a centered, unit-scaled [ParsedMesh].
  */
-fun parseObjBytes(bytes: ByteArray, targetUnits: Float = 1.0f): ParsedMesh {
+fun parseObjBytes(
+    bytes: ByteArray,
+    targetUnits: Float = 1.0f,
+    materialColors: Map<String, FloatArray> = emptyMap()
+): ParsedMesh {
     require(bytes.isNotEmpty()) { "OBJ file is empty" }
-    return parseObjStream(ByteArrayInputStream(bytes), targetUnits)
+    return parseObjStream(
+        inputStream = ByteArrayInputStream(bytes),
+        targetUnits = targetUnits,
+        baseDir = null,
+        initialMaterials = materialColors
+    )
 }
 
 /**
  * Streams a Wavefront OBJ file without loading the entire file into memory at once.
- * Supports vertex positions (including optional per-vertex RGB colors), vertex normals,
- * negative relative indices, and quad/n-gon fan triangulation.
+ * Supports vertex positions (including optional per-vertex RGB colors), sibling `.mtl` diffuse
+ * material colors (`mtllib` + `usemtl`), vertex normals, negative indices, and n-gon triangulation.
  */
-fun parseObjStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedMesh {
+fun parseObjStream(
+    inputStream: InputStream,
+    targetUnits: Float = 1.0f,
+    baseDir: File? = null,
+    initialMaterials: Map<String, FloatArray> = emptyMap()
+): ParsedMesh {
     val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8), 32 * 1024)
     val verts = FloatList(1024)
     val vertColors = FloatList(1024)
     var hasVertexColors = false
     val vNormals = FloatList(1024)
+
+    val materials = initialMaterials.toMutableMap()
+    var activeMaterialColor: FloatArray? = null
+    var hasMaterialColors = false
 
     val outPositions = FloatList(2048)
     val outNormals = FloatList(2048)
@@ -42,6 +96,20 @@ fun parseObjStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
         if (line.isEmpty() || line[0] == '#') continue
 
         when {
+            line.startsWith("mtllib ", ignoreCase = true) && baseDir != null -> {
+                val mtlRel = line.substring(7).trim()
+                val mtlFile = File(baseDir, mtlRel)
+                if (mtlFile.exists() && mtlFile.isFile && mtlFile.length() <= 4L * 1024 * 1024) {
+                    runCatching {
+                        mtlFile.inputStream().use { materials.putAll(parseMtlStream(it)) }
+                    }
+                }
+            }
+            line.startsWith("usemtl ", ignoreCase = true) -> {
+                val matName = line.substring(7).trim()
+                activeMaterialColor = materials[matName]
+                if (activeMaterialColor != null) hasMaterialColors = true
+            }
             line.startsWith("v ") || line.startsWith("v\t") -> {
                 val tokens = splitWhitespace(line)
                 if (tokens.size >= 4) {
@@ -117,6 +185,7 @@ fun parseObjStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                 }
                 if (validCount < 3) continue
 
+                val matCol = activeMaterialColor
                 for (i in 1 until validCount - 1) {
                     sourceTriangles++
                     if (keptTriangles >= MAX_RENDER_TRIANGLES) continue
@@ -147,10 +216,18 @@ fun parseObjStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                         outNormals.add3(fn[0], fn[1], fn[2])
                     }
 
-                    if (hasVertexColors) {
+                    if (matCol != null) {
+                        outColors.add3(matCol[0], matCol[1], matCol[2])
+                        outColors.add3(matCol[0], matCol[1], matCol[2])
+                        outColors.add3(matCol[0], matCol[1], matCol[2])
+                    } else if (hasVertexColors) {
                         outColors.add3(vertColors[i0 * 3], vertColors[i0 * 3 + 1], vertColors[i0 * 3 + 2])
                         outColors.add3(vertColors[i1 * 3], vertColors[i1 * 3 + 1], vertColors[i1 * 3 + 2])
                         outColors.add3(vertColors[i2 * 3], vertColors[i2 * 3 + 1], vertColors[i2 * 3 + 2])
+                    } else {
+                        outColors.add3(0.74f, 0.78f, 0.84f)
+                        outColors.add3(0.74f, 0.78f, 0.84f)
+                        outColors.add3(0.74f, 0.78f, 0.84f)
                     }
                     keptTriangles++
                 }
@@ -160,7 +237,8 @@ fun parseObjStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
 
     require(keptTriangles > 0) { "OBJ file contains no triangles" }
 
-    val colorsArray = if (hasVertexColors && outColors.size == keptTriangles * 9) {
+    val anyColors = hasVertexColors || hasMaterialColors
+    val colorsArray = if (anyColors && outColors.size == keptTriangles * 9) {
         outColors.toFloatArray()
     } else {
         null

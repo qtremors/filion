@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 var activeTarget by remember { mutableStateOf<ModelTarget?>(initialTarget) }
                 var pendingCanvasUnderlay by remember { mutableStateOf<Bitmap?>(null) }
+                var pendingCanvasUnderlayTitle by remember { mutableStateOf<String?>(null) }
                 var viewerPlaylist by remember { mutableStateOf<List<ModelTarget>>(emptyList()) }
                 var localModels by remember { mutableStateOf(preloadedModels) }
                 var savedFolderItems by remember {
@@ -419,7 +420,11 @@ class MainActivity : ComponentActivity() {
                                 isDarkTheme = themeMode.resolveDarkTheme(systemDark),
                                 isOledTheme = themeMode == ThemeMode.OLED,
                                 pendingUnderlayBitmap = pendingCanvasUnderlay,
-                                onPendingUnderlayConsumed = { pendingCanvasUnderlay = null },
+                                pendingUnderlayTitle = pendingCanvasUnderlayTitle,
+                                onPendingUnderlayConsumed = {
+                                    pendingCanvasUnderlay = null
+                                    pendingCanvasUnderlayTitle = null
+                                },
                                 hapticsLevel = canvasHapticsLevel,
                                 onHapticsLevelChange = { level ->
                                     preferences.canvasHapticsLevel = level
@@ -472,6 +477,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSketchSnapshot = { bitmap ->
                                         pendingCanvasUnderlay = bitmap
+                                        pendingCanvasUnderlayTitle = screen.target.displayName.substringBeforeLast('.')
                                         destinationStack = destinationStack.push(AppDestination.CANVAS)
                                     },
                                     positionLabel = posLabel,
@@ -601,7 +607,11 @@ class MainActivity : ComponentActivity() {
                                     isDarkTheme = themeMode.resolveDarkTheme(systemDark),
                                     isOledTheme = themeMode == ThemeMode.OLED,
                                     pendingUnderlayBitmap = pendingCanvasUnderlay,
-                                    onPendingUnderlayConsumed = { pendingCanvasUnderlay = null },
+                                    pendingUnderlayTitle = pendingCanvasUnderlayTitle,
+                                    onPendingUnderlayConsumed = {
+                                        pendingCanvasUnderlay = null
+                                        pendingCanvasUnderlayTitle = null
+                                    },
                                     hapticsLevel = canvasHapticsLevel,
                                     onHapticsLevelChange = { level ->
                                         preferences.canvasHapticsLevel = level

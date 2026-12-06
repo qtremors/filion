@@ -118,13 +118,15 @@ suspend fun loadAnyModelInstance(
                 parsedMesh = parsed
             )
         }
-        ModelFormat.OBJ, ModelFormat.PLY, ModelFormat.THREE_MF -> {
+        ModelFormat.OBJ, ModelFormat.PLY, ModelFormat.THREE_MF, ModelFormat.OFF -> {
+            val objBaseDir = resolveLocalParentDir(reference)
             val parsed = withContext(Dispatchers.IO) {
                 openReferenceStream(context, reference).use { stream ->
                     when (format) {
-                        ModelFormat.OBJ -> parseObjStream(stream, targetUnits = 1.0f)
+                        ModelFormat.OBJ -> parseObjStream(stream, targetUnits = 1.0f, baseDir = objBaseDir)
                         ModelFormat.PLY -> parsePlyStream(stream, targetUnits = 1.0f)
                         ModelFormat.THREE_MF -> parseThreeMfStream(stream, targetUnits = 1.0f)
+                        ModelFormat.OFF -> parseOffStream(stream, targetUnits = 1.0f)
                     }
                 }
             }
@@ -140,6 +142,15 @@ suspend fun loadAnyModelInstance(
                 parsedMesh = parsed
             )
         }
+    }
+}
+
+private fun resolveLocalParentDir(reference: String): File? {
+    val uri = runCatching { reference.toUri() }.getOrNull()
+    return when (uri?.scheme) {
+        "file" -> File(uri.path ?: reference).parentFile
+        null, "" -> File(reference).parentFile
+        else -> null
     }
 }
 

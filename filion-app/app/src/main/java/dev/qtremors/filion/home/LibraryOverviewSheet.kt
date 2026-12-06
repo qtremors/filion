@@ -189,7 +189,11 @@ fun LibraryOverviewSheet(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             stringResource(
-                                                R.string.library_format_summary,
+                                                if (entry.count == 1) {
+                                                    R.string.library_format_summary_singular
+                                                } else {
+                                                    R.string.library_format_summary
+                                                },
                                                 entry.count,
                                                 formatViewerFileSize(entry.totalBytes)
                                             )

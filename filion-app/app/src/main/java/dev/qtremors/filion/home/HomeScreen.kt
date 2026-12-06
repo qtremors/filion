@@ -301,8 +301,17 @@ fun HomeScreen(
         )
     }
 
-    val gridRows = remember(displayedModels, viewMode) {
-        if (viewMode == HomeViewMode.GRID) displayedModels.chunked(2) else emptyList()
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val adaptiveGridColumns = remember(configuration.screenWidthDp) {
+        when {
+            configuration.screenWidthDp >= 840 -> 4
+            configuration.screenWidthDp >= 600 -> 3
+            else -> 2
+        }
+    }
+
+    val gridRows = remember(displayedModels, viewMode, adaptiveGridColumns) {
+        if (viewMode == HomeViewMode.GRID) displayedModels.chunked(adaptiveGridColumns) else emptyList()
     }
 
     val showHeader = (isSearchActive && searchQuery.isNotBlank()) ||
@@ -337,7 +346,7 @@ fun HomeScreen(
             if (displayedModels.isEmpty()) {
                 ""
             } else {
-                val multiplier = if (viewMode == HomeViewMode.GRID) 2 else 1
+                val multiplier = if (viewMode == HomeViewMode.GRID) adaptiveGridColumns else 1
                 val modelIndex = ((rawLazyIndex - headerItemCount) * multiplier)
                     .coerceIn(0, displayedModels.lastIndex)
                 val model = displayedModels[modelIndex]
@@ -1332,7 +1341,7 @@ fun HomeScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (row.size == 1) {
+                                repeat(adaptiveGridColumns - row.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }

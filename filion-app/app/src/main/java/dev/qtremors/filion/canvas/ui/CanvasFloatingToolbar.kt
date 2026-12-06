@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -200,6 +201,16 @@ fun CanvasFloatingToolbar(
             }
         )
 
+        ToolButton(
+            icon = Icons.Default.Colorize,
+            description = stringResource(R.string.canvas_tool_eyedropper),
+            isSelected = currentTool == CanvasTool.EYEDROPPER,
+            onClick = {
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
+                onSelectTool(CanvasTool.EYEDROPPER)
+            }
+        )
+
         // Active color swatch button
         Box(
             modifier = Modifier
@@ -287,4 +298,5 @@ private fun getToolIcon(tool: CanvasTool): ImageVector = when (tool) {
     CanvasTool.ARROW -> Icons.Default.NorthEast
     CanvasTool.SHAPE -> Icons.Default.Category
     CanvasTool.TEXT -> Icons.Default.TextFields
+    CanvasTool.EYEDROPPER -> Icons.Default.Colorize
 }

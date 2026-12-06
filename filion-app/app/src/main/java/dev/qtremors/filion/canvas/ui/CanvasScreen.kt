@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -63,6 +64,8 @@ import dev.qtremors.filion.canvas.drawing.CanvasProjectHelper
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
 import dev.qtremors.filion.canvas.persistence.CanvasPersistence
+import dev.qtremors.filion.canvas.persistence.CanvasSketchbookStore
+import dev.qtremors.filion.canvas.persistence.SketchProjectSummary
 import dev.qtremors.filion.canvas.state.CanvasPanelType
 import dev.qtremors.filion.canvas.state.CanvasState
 import dev.qtremors.filion.settings.CanvasHapticsLevel
@@ -72,6 +75,7 @@ import dev.qtremors.filion.ui.showFilionToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -80,6 +84,7 @@ fun CanvasScreen(
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     isOledTheme: Boolean = false,
     pendingUnderlayBitmap: Bitmap? = null,
+    pendingUnderlayTitle: String? = null,
     onPendingUnderlayConsumed: () -> Unit = {},
     hapticsLevel: CanvasHapticsLevel = CanvasHapticsLevel.FULL,
     onHapticsLevelChange: (CanvasHapticsLevel) -> Unit = {},
@@ -100,6 +105,11 @@ fun CanvasScreen(
     val state = remember { CanvasState(initialColor = initialColor) }
 
     var pendingTextPosition by remember { mutableStateOf<Offset?>(null) }
+    var sketchbookProjects by remember { mutableStateOf<List<SketchProjectSummary>>(emptyList()) }
+    var activeProjectId by remember { mutableStateOf<String?>(null) }
+    var activeProjectTitle by remember { mutableStateOf("") }
+    var sketchbookLoaded by remember { mutableStateOf(false) }
+    var showSketchbookSheet by remember { mutableStateOf(false) }
 
     // Pause AGSL progressive blur when system Power Save mode is active
     val powerManager = remember(context) {
@@ -121,39 +131,94 @@ fun CanvasScreen(
         }
     }
 
-    // Auto-restore persisted state on launch, then apply any pending 3D Viewer snapshot underlay
+    // Auto-restore persisted sketchbook or legacy snapshot on launch, then apply any 3D Viewer underlay
     LaunchedEffect(Unit) {
-        val snapshot = CanvasPersistence.load(context)
-        if (snapshot != null) {
-            state.loadSnapshot(snapshot)
-        }
-        val incoming = pendingUnderlayBitmap
-        if (incoming != null) {
-            state.setUnderlay(
-                CanvasUnderlayImage(
-                    bitmap = incoming,
-                    alpha = 0.85f
-                )
+        val existingProjects = CanvasSketchbookStore.listProjects(context)
+        if (existingProjects.isNotEmpty()) {
+            sketchbookProjects = existingProjects
+            val latest = existingProjects.first()
+            activeProjectId = latest.id
+            activeProjectTitle = latest.title
+            val snap = CanvasSketchbookStore.loadProject(context, latest.id)
+            if (snap != null) state.loadSnapshot(snap)
+        } else {
+            val legacySnapshot = CanvasPersistence.load(context)
+            val initialId = CanvasSketchbookStore.newProjectId()
+            val initialTitle = resources.getString(R.string.canvas_sketch_default_name, 1)
+            activeProjectId = initialId
+            activeProjectTitle = initialTitle
+            if (legacySnapshot != null) {
+                state.loadSnapshot(legacySnapshot)
+            }
+            val saved = CanvasSketchbookStore.saveProject(
+                context = context,
+                projectId = initialId,
+                title = initialTitle,
+                strokes = state.strokes,
+                textItems = state.textItems,
+                backgroundMode = state.backgroundMode,
+                customBackgroundColor = state.customBackgroundColor,
+                isToneInverted = state.isToneInverted,
+                underlayImage = state.underlayImage,
+                isDarkTheme = isDarkTheme
             )
+            sketchbookProjects = listOf(saved)
+        }
+        sketchbookLoaded = true
+    }
+
+    LaunchedEffect(sketchbookLoaded, pendingUnderlayBitmap) {
+        val incoming = pendingUnderlayBitmap
+        if (sketchbookLoaded && incoming != null) {
+            val freshId = CanvasSketchbookStore.newProjectId()
+            val freshTitle = pendingUnderlayTitle?.takeIf { it.isNotBlank() }?.let { "$it Sketch" }
+                ?: resources.getString(R.string.canvas_sketch_default_name, sketchbookProjects.size + 1)
+            state.clearCanvas()
+            state.setUnderlay(CanvasUnderlayImage(bitmap = incoming, alpha = 0.85f))
+            activeProjectId = freshId
+            activeProjectTitle = freshTitle
+            CanvasSketchbookStore.saveProject(
+                context = context,
+                projectId = freshId,
+                title = freshTitle,
+                strokes = state.strokes,
+                textItems = state.textItems,
+                backgroundMode = state.backgroundMode,
+                customBackgroundColor = state.customBackgroundColor,
+                isToneInverted = state.isToneInverted,
+                underlayImage = state.underlayImage,
+                isDarkTheme = isDarkTheme
+            )
+            sketchbookProjects = CanvasSketchbookStore.listProjects(context)
             onPendingUnderlayConsumed()
         }
     }
 
-    LaunchedEffect(pendingUnderlayBitmap) {
-        val incoming = pendingUnderlayBitmap
-        if (incoming != null) {
-            state.setUnderlay(
-                CanvasUnderlayImage(
-                    bitmap = incoming,
-                    alpha = 0.85f
+    val persistActiveProject: () -> Unit = {
+        val projectId = activeProjectId
+        if (projectId != null) {
+            scope.launch {
+                CanvasSketchbookStore.saveProject(
+                    context = context,
+                    projectId = projectId,
+                    title = activeProjectTitle.ifBlank {
+                        resources.getString(R.string.canvas_sketch_default_name, 1)
+                    },
+                    strokes = state.strokes,
+                    textItems = state.textItems,
+                    backgroundMode = state.backgroundMode,
+                    customBackgroundColor = state.customBackgroundColor,
+                    isToneInverted = state.isToneInverted,
+                    underlayImage = state.underlayImage,
+                    isDarkTheme = isDarkTheme
                 )
-            )
-            onPendingUnderlayConsumed()
+                sketchbookProjects = CanvasSketchbookStore.listProjects(context)
+            }
         }
     }
 
     // Connect auto-save listener
-    DisposableEffect(state) {
+    DisposableEffect(state, activeProjectId, activeProjectTitle) {
         state.onChangeListener = {
             CanvasPersistence.saveDebounced(
                 context = context,
@@ -165,6 +230,7 @@ fun CanvasScreen(
                 isToneInverted = state.isToneInverted,
                 underlayImage = state.underlayImage
             )
+            persistActiveProject()
         }
         onDispose {
             state.onChangeListener = null
@@ -264,6 +330,7 @@ fun CanvasScreen(
 
     BackHandler {
         when {
+            showSketchbookSheet -> showSketchbookSheet = false
             state.showCropExport -> state.showCropExport = false
             state.isTopMenuOpen -> state.isTopMenuOpen = false
             state.activePanel != CanvasPanelType.NONE -> state.closePanels()
@@ -289,6 +356,12 @@ fun CanvasScreen(
                 onTapEmptyForText = { worldPoint ->
                     pendingTextPosition = worldPoint
                     state.showAddTextDialog = true
+                },
+                onEyedropperPickColor = { pickedColor ->
+                    state.activeColor = pickedColor
+                    state.selectTool(CanvasTool.PEN)
+                    val hex = String.format(Locale.US, "#%06X", pickedColor.toArgb() and 0xFFFFFF)
+                    context.showFilionToast(resources.getString(R.string.canvas_eyedropper_picked, hex))
                 },
                 onStylusButtonPressed = {
                     state.toggleStylusEraser()
@@ -319,6 +392,11 @@ fun CanvasScreen(
                 },
                 onToggleSettingsPanel = {
                     state.togglePanel(CanvasPanelType.SETTINGS)
+                },
+                onOpenSketchbook = {
+                    state.closePanels()
+                    persistActiveProject()
+                    showSketchbookSheet = true
                 },
                 canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty() || state.underlayImage != null,
                 onClear = {
@@ -494,6 +572,89 @@ fun CanvasScreen(
                         state.isToolbarExpanded = !state.isToolbarExpanded
                     },
                     hapticsLevel = hapticsLevel
+                )
+            }
+
+            // Sketchbook Projects Gallery Sheet
+            if (showSketchbookSheet) {
+                CanvasProjectsSheet(
+                    projects = sketchbookProjects,
+                    activeProjectId = activeProjectId,
+                    onSelectProject = { chosen ->
+                        scope.launch {
+                            val snap = CanvasSketchbookStore.loadProject(context, chosen.id)
+                            activeProjectId = chosen.id
+                            activeProjectTitle = chosen.title
+                            if (snap != null) {
+                                state.loadSnapshot(snap)
+                            } else {
+                                state.clearCanvas()
+                            }
+                            context.showFilionToast(resources.getString(R.string.canvas_sketch_switched, chosen.title))
+                        }
+                    },
+                    onCreateNewProject = {
+                        scope.launch {
+                            val newId = CanvasSketchbookStore.newProjectId()
+                            val newTitle = resources.getString(
+                                R.string.canvas_sketch_default_name,
+                                sketchbookProjects.size + 1
+                            )
+                            state.clearCanvas()
+                            activeProjectId = newId
+                            activeProjectTitle = newTitle
+                            CanvasSketchbookStore.saveProject(
+                                context = context,
+                                projectId = newId,
+                                title = newTitle,
+                                strokes = emptyList(),
+                                textItems = emptyList(),
+                                backgroundMode = state.backgroundMode,
+                                customBackgroundColor = null,
+                                isToneInverted = false,
+                                underlayImage = null,
+                                isDarkTheme = isDarkTheme
+                            )
+                            sketchbookProjects = CanvasSketchbookStore.listProjects(context)
+                            context.showFilionToast(resources.getString(R.string.canvas_sketch_created, newTitle))
+                        }
+                    },
+                    onRenameProject = { target, newName ->
+                        scope.launch {
+                            sketchbookProjects = CanvasSketchbookStore.renameProject(context, target.id, newName)
+                            if (activeProjectId == target.id) {
+                                activeProjectTitle = newName.trim()
+                            }
+                        }
+                    },
+                    onDuplicateProject = { target ->
+                        scope.launch {
+                            CanvasSketchbookStore.duplicateProject(context, target.id)
+                            sketchbookProjects = CanvasSketchbookStore.listProjects(context)
+                        }
+                    },
+                    onDeleteProject = { target ->
+                        scope.launch {
+                            val remaining = CanvasSketchbookStore.deleteProject(context, target.id)
+                            sketchbookProjects = remaining
+                            if (activeProjectId == target.id) {
+                                val next = remaining.firstOrNull()
+                                if (next != null) {
+                                    activeProjectId = next.id
+                                    activeProjectTitle = next.title
+                                    val snap = CanvasSketchbookStore.loadProject(context, next.id)
+                                    if (snap != null) state.loadSnapshot(snap) else state.clearCanvas()
+                                } else {
+                                    val freshId = CanvasSketchbookStore.newProjectId()
+                                    val freshTitle = resources.getString(R.string.canvas_sketch_default_name, 1)
+                                    activeProjectId = freshId
+                                    activeProjectTitle = freshTitle
+                                    state.clearCanvas()
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = { showSketchbookSheet = false }
                 )
             }
 

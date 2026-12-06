@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -165,6 +166,41 @@ object CanvasExportHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
+        }
+    }
+
+    /**
+     * Writes a rendered canvas [bitmap] into a single-page PDF document on [outputStream].
+     */
+    fun writeBitmapToPdfStream(bitmap: Bitmap, outputStream: java.io.OutputStream) {
+        val document = PdfDocument()
+        try {
+            val pageInfo = PdfDocument.PageInfo.Builder(
+                bitmap.width.coerceAtLeast(1),
+                bitmap.height.coerceAtLeast(1),
+                1
+            ).create()
+            val page = document.startPage(pageInfo)
+            page.canvas.drawBitmap(bitmap, 0f, 0f, null)
+            document.finishPage(page)
+            document.writeTo(outputStream)
+        } finally {
+            document.close()
+        }
+    }
+
+    /**
+     * Exports a rendered canvas [bitmap] into a single-page vector-scaled PDF document at [outputUri].
+     */
+    suspend fun exportBitmapToPdf(
+        context: Context,
+        bitmap: Bitmap,
+        outputUri: Uri
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openOutputStream(outputUri)?.use { out ->
+                writeBitmapToPdfStream(bitmap, out)
+            } ?: throw IllegalStateException("Could not open PDF output stream")
         }
     }
 }

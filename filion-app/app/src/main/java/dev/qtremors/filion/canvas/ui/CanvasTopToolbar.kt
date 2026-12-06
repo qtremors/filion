@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridOn
@@ -63,6 +64,7 @@ fun CanvasTopToolbar(
     onRedo: () -> Unit,
     onToggleBackgroundPanel: () -> Unit,
     onToggleSettingsPanel: () -> Unit,
+    onOpenSketchbook: () -> Unit = {},
     canClear: Boolean,
     onClear: () -> Unit,
     onExport: () -> Unit,
@@ -229,6 +231,21 @@ fun CanvasTopToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    IconButton(
+                        onClick = {
+                            CanvasHaptics.performTap(haptic, effectiveHaptics)
+                            onOpenSketchbook()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CollectionsBookmark,
+                            contentDescription = stringResource(R.string.canvas_sketchbook),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     IconButton(
                         onClick = {
                             CanvasHaptics.performTap(haptic, effectiveHaptics)

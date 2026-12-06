@@ -10,6 +10,7 @@ enum class CanvasTool {
     ARROW,
     SHAPE,
     TEXT,
+    EYEDROPPER,
     HAND
 }
 

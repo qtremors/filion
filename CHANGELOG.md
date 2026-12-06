@@ -1,10 +1,18 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.4
+> **Version:** 0.2.5
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.5] - 2026-12-06
+
+- Added a multi-page Canvas Sketchbook Gallery (`CanvasSketchbookStore` + `CanvasProjectsSheet`) with live preview thumbnails, creating, switching, renaming, duplicating, and deleting sketches, automatic legacy snapshot migration, and automatic named sketch creation when launching from 3D Viewer `Sketch on View`.
+- Added a Canvas Eyedropper tool (`Colorize`) in the floating toolbar to sample colors directly from existing strokes, underlay images, or canvas backgrounds.
+- Added offline single-page PDF export (`Save PDF`) in the Canvas Crop Overlay alongside PNG gallery save and share.
+- Added native `.off` / `.coff` 3D mesh loading (supporting per-vertex and per-face RGB colors and n-gon fan triangulation) and sibling `.mtl` (`mtllib` / `usemtl` diffuse `Kd`) color loading for `.obj` models.
+- Made the Home Grid adaptive across screen widths (2, 3, or 4 columns) and fixed singular/plural file count labels in `LibraryOverviewSheet`.
 
 ## [0.2.4] - 2026-12-06
 

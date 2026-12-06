@@ -2,6 +2,8 @@ package dev.qtremors.filion.canvas.ui
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -177,6 +180,39 @@ fun CanvasCropOverlay(
         cropTop = 0.05f
         cropRight = 0.95f
         cropBottom = 0.95f
+    }
+
+    fun buildCroppedBitmap(bmp: Bitmap): Bitmap {
+        val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
+        val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
+        val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
+        val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
+        val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
+        return Bitmap.createBitmap(
+            bmp,
+            cropRect.left,
+            cropRect.top,
+            cropRect.width(),
+            cropRect.height()
+        )
+    }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { targetUri ->
+        val bmp = fullBitmap ?: return@rememberLauncherForActivityResult
+        if (targetUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val cropped = buildCroppedBitmap(bmp)
+            val result = CanvasExportHelper.exportBitmapToPdf(context, cropped, targetUri)
+            if (cropped !== bmp) cropped.recycle()
+            if (result.isSuccess) {
+                context.showFilionToast(resources.getString(R.string.canvas_pdf_saved))
+                onDismiss()
+            } else {
+                context.showFilionToast(resources.getString(R.string.canvas_pdf_failed))
+            }
+        }
     }
 
     Surface(
@@ -435,33 +471,22 @@ fun CanvasCropOverlay(
                 }
             }
 
-            // Bottom Actions: Save to Gallery & Share
+            // Bottom Actions: Save PNG, Save PDF, & Share
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
                     onClick = {
                         haptics.tap()
                         val bmp = fullBitmap ?: return@OutlinedButton
-                        val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
-                        val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
-                        val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
-                        val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
-                        val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
-
                         scope.launch {
-                            val cropped = Bitmap.createBitmap(
-                                bmp,
-                                cropRect.left,
-                                cropRect.top,
-                                cropRect.width(),
-                                cropRect.height()
-                            )
+                            val cropped = buildCroppedBitmap(bmp)
                             val result = CanvasExportHelper.saveToGallery(context, cropped)
+                            if (cropped !== bmp) cropped.recycle()
                             if (result.isSuccess) {
                                 context.showFilionToast(resources.getString(R.string.canvas_save_success))
                                 onDismiss()
@@ -478,29 +503,36 @@ fun CanvasCropOverlay(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.canvas_save))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.save), maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        haptics.tap()
+                        val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                        pdfExportLauncher.launch("Filion_Sketch_$ts.pdf")
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.canvas_save_pdf), maxLines = 1)
                 }
 
                 Button(
                     onClick = {
                         haptics.tap()
                         val bmp = fullBitmap ?: return@Button
-                        val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
-                        val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
-                        val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
-                        val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
-                        val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
-
                         scope.launch {
-                            val cropped = Bitmap.createBitmap(
-                                bmp,
-                                cropRect.left,
-                                cropRect.top,
-                                cropRect.width(),
-                                cropRect.height()
-                            )
+                            val cropped = buildCroppedBitmap(bmp)
                             val result = CanvasExportHelper.shareBitmap(context, cropped)
+                            if (cropped !== bmp) cropped.recycle()
                             if (result.isSuccess) {
                                 onDismiss()
                             } else {
@@ -520,8 +552,8 @@ fun CanvasCropOverlay(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.canvas_share))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.canvas_share), maxLines = 1)
                 }
             }
         }

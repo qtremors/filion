@@ -74,6 +74,10 @@
                 <data android:pathPattern=".*\\..*\\.3mf" />
                 <data android:pathPattern=".*\\..*\\..*\\.3mf" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\.off" />
+                <data android:pathPattern=".*\\..*\\.off" />
+                <data android:pathPattern=".*\\..*\\..*\\.off" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.off" />
             </intent-filter>
 
             <!-- Intent filter for viewing 3D model extension fallback (missing mime-type) -->
@@ -108,6 +112,10 @@
                 <data android:pathPattern=".*\\..*\\.3mf" />
                 <data android:pathPattern=".*\\..*\\..*\\.3mf" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\.off" />
+                <data android:pathPattern=".*\\..*\\.off" />
+                <data android:pathPattern=".*\\..*\\..*\\.off" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.off" />
             </intent-filter>
         </activity>
 

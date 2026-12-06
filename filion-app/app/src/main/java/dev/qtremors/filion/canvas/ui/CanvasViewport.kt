@@ -57,6 +57,7 @@ fun CanvasViewport(
     hapticsLevel: CanvasHapticsLevel,
     stylusOnlyMode: Boolean,
     onTapEmptyForText: (Offset) -> Unit,
+    onEyedropperPickColor: (Color) -> Unit = {},
     onStylusButtonPressed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -193,6 +194,43 @@ fun CanvasViewport(
                                     state.selectedTextId = null
                                     CanvasHaptics.performTap(haptic, hapticsLevel)
                                     onTapEmptyForText(world)
+                                }
+                            }
+                        }
+                        CanvasTool.EYEDROPPER -> {
+                            Modifier.pointerInput(
+                                state.zoomScale,
+                                state.panOffset,
+                                state.strokes,
+                                state.underlayImage,
+                                effectiveBgColor,
+                                hapticsLevel
+                            ) {
+                                detectTapGestures { screenOffset ->
+                                    val world = (screenOffset - state.panOffset) / state.zoomScale
+                                    val hitRadius = 24.dp.toPx() / state.zoomScale
+                                    val hitRadiusSq = hitRadius * hitRadius
+                                    val strokeHit = state.strokes.lastOrNull { stroke ->
+                                        stroke.points.any { pt ->
+                                            val dx = pt.x - world.x
+                                            val dy = pt.y - world.y
+                                            dx * dx + dy * dy <= hitRadiusSq
+                                        }
+                                    }
+                                    val sampled = when {
+                                        strokeHit != null -> strokeHit.color
+                                        state.underlayImage != null && size.width > 0 && size.height > 0 -> {
+                                            val bmp = state.underlayImage!!.bitmap
+                                            val bx = ((screenOffset.x / size.width.toFloat()) * bmp.width)
+                                                .roundToInt().coerceIn(0, bmp.width - 1)
+                                            val by = ((screenOffset.y / size.height.toFloat()) * bmp.height)
+                                                .roundToInt().coerceIn(0, bmp.height - 1)
+                                            Color(bmp.getPixel(bx, by))
+                                        }
+                                        else -> effectiveBgColor
+                                    }
+                                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                                    onEyedropperPickColor(sampled)
                                 }
                             }
                         }

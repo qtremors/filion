@@ -308,6 +308,7 @@ fun ModelDetailsSheet(
                     ModelFormat.OBJ -> stringResource(R.string.model_format_obj)
                     ModelFormat.PLY -> stringResource(R.string.model_format_ply)
                     ModelFormat.THREE_MF -> stringResource(R.string.model_format_3mf)
+                    ModelFormat.OFF -> stringResource(R.string.model_format_off)
                     null -> mimeType?.takeIf { it.isNotBlank() } ?: stringResource(R.string.model_format_glb)
                 }
                 FilionStaticSegmentedItem(

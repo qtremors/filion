@@ -43,7 +43,7 @@
     <string name="clear_recents">Clear</string>
     <string name="models_in_folder">Models in %1$s</string>
     <string name="no_models_in_folder">No models in this folder</string>
-    <string name="no_models_in_folder_description">Place .glb, .gltf, .stl, .obj, .ply, or .3mf files in this folder and pull to refresh.</string>
+    <string name="no_models_in_folder_description">Place .glb, .gltf, .stl, .obj, .ply, .3mf, or .off files in this folder and pull to refresh.</string>
     <string name="show_all">Show all</string>
     <string name="models_discovered">Models Discovered</string>
     <string name="models_discovered_count">%1$d Models Discovered</string>
@@ -235,7 +235,7 @@
     <string name="sort_size_desc">Largest First</string>
     <string name="sort_size_asc">Smallest First</string>
     <string name="scroll_to_top">Scroll to top</string>
-    <string name="only_glb_supported">Supported 3D formats: .glb, .gltf, .stl, .obj, .ply, and .3mf</string>
+    <string name="only_glb_supported">Supported 3D formats: .glb, .gltf, .stl, .obj, .ply, .3mf, and .off</string>
     <string name="model_viewer_previous">Previous model</string>
     <string name="model_viewer_next">Next model</string>
     <string name="model_viewer_position">%1$d / %2$d</string>
@@ -389,4 +389,24 @@
     <string name="create">Create</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
+    <string name="library_format_summary_singular">%1$d file • %2$s</string>
+    <string name="model_format_off">OFF (Object File Format)</string>
+    <string name="canvas_tool_eyedropper">Eyedropper</string>
+    <string name="canvas_eyedropper_picked">Sampled %1$s</string>
+    <string name="canvas_save_pdf">Save PDF</string>
+    <string name="canvas_pdf_saved">PDF exported</string>
+    <string name="canvas_pdf_failed">Could not export PDF</string>
+    <string name="canvas_sketchbook">Sketchbook</string>
+    <string name="canvas_new_sketch">New Sketch</string>
+    <string name="canvas_sketch_default_name">Sketch %1$d</string>
+    <string name="canvas_sketch_rename">Rename Sketch</string>
+    <string name="canvas_sketch_duplicate">Duplicate</string>
+    <string name="canvas_sketch_delete">Delete Sketch</string>
+    <string name="canvas_sketch_delete_confirm_title">Delete Sketch?</string>
+    <string name="canvas_sketch_delete_confirm_message">Removes %1$s permanently.</string>
+    <string name="canvas_sketch_name_hint">Sketch title…</string>
+    <string name="canvas_sketch_strokes_count">%1$d strokes</string>
+    <string name="canvas_sketch_switched">Opened %1$s</string>
+    <string name="canvas_sketch_created">Created %1$s</string>
+    <string name="canvas_sketch_copy_name">%1$s Copy</string>
 </resources>

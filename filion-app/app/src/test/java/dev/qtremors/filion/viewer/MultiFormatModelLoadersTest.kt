@@ -28,6 +28,7 @@ class MultiFormatModelLoadersTest {
         assertEquals(ModelFormat.OBJ, detectModelFormat("Teapot.obj"))
         assertEquals(ModelFormat.PLY, detectModelFormat("Scan.ply"))
         assertEquals(ModelFormat.THREE_MF, detectModelFormat("Bracket.3mf"))
+        assertEquals(ModelFormat.OFF, detectModelFormat("Polyhedron.off"))
         assertNull(detectModelFormat("notes.txt", "text/plain"))
 
         assertEquals("GLB", modelFormatBadge("Model.glb"))
@@ -36,11 +37,13 @@ class MultiFormatModelLoadersTest {
         assertEquals("OBJ", modelFormatBadge("Teapot.obj"))
         assertEquals("PLY", modelFormatBadge("Scan.ply"))
         assertEquals("3MF", modelFormatBadge("Bracket.3mf"))
+        assertEquals("OFF", modelFormatBadge("Polyhedron.off"))
 
         assertTrue(isSupportedModelFile("bracket.3MF"))
         assertTrue(isSupportedModelFile("mesh.OBJ"))
         assertTrue(isSupportedModelFile("cloud.PLY"))
         assertTrue(isSupportedModelFile("scene.GLTF"))
+        assertTrue(isSupportedModelFile("cube.OFF"))
         assertFalse(isSupportedModelFile("image.webp", "image/webp"))
     }
 
@@ -319,5 +322,78 @@ class MultiFormatModelLoadersTest {
         val gridJson = String(ByteArray(gridJsonLen).also { gridGlb.get(it) }, Charsets.UTF_8)
         assertTrue(gridJson.contains("\"COLOR_0\":1"))
         assertTrue(gridJson.contains("\"mode\":1"))
+    }
+
+    @Test
+    fun `parseOffBytes parses COFF vertex colors and OFF quad face colors`() {
+        val coff = """
+            COFF
+            # Colored quad in COFF
+            4 1 0
+            0 0 0 255 0 0
+            2 0 0 0 255 0
+            2 2 0 0 0 255
+            0 2 0 255 255 255
+            4 0 1 2 3
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val coffMesh = parseOffBytes(coff, targetUnits = 1.0f)
+        assertEquals("OFF", coffMesh.formatBadge)
+        assertEquals(2, coffMesh.triangleCount)
+        assertTrue(coffMesh.hasVertexColors)
+        assertEquals(1.0f, coffMesh.colors!![0], 0.001f)
+        assertEquals(0.0f, coffMesh.colors[1], 0.001f)
+
+        val offFaceColor = """
+            OFF
+            3 1 0
+            0 0 0
+            1 0 0
+            0 1 0
+            3 0 1 2 0.0 1.0 0.0
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val faceMesh = parseOffBytes(offFaceColor, targetUnits = 1.0f)
+        assertEquals(1, faceMesh.triangleCount)
+        assertTrue(faceMesh.hasVertexColors)
+        assertEquals(0.0f, faceMesh.colors!![0], 0.001f)
+        assertEquals(1.0f, faceMesh.colors[1], 0.001f)
+    }
+
+    @Test
+    fun `parseMtlStream and parseObjBytes apply multi-material diffuse Kd colors`() {
+        val mtl = """
+            newmtl RedCoat
+            Kd 1.0 0.0 0.0
+            newmtl BlueTrim
+            Kd 0.0 0.0 1.0
+        """.trimIndent().byteInputStream(Charsets.UTF_8)
+
+        val materials = parseMtlStream(mtl)
+        assertEquals(2, materials.size)
+        assertEquals(1.0f, materials["RedCoat"]!![0], 0.001f)
+        assertEquals(1.0f, materials["BlueTrim"]!![2], 0.001f)
+
+        val obj = """
+            v 0 0 0
+            v 1 0 0
+            v 0 1 0
+            v 1 1 0
+            usemtl RedCoat
+            f 1 2 3
+            usemtl BlueTrim
+            f 2 4 3
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val mesh = parseObjBytes(obj, targetUnits = 1.0f, materialColors = materials)
+        assertEquals(2, mesh.triangleCount)
+        assertTrue(mesh.hasVertexColors)
+        val colors = mesh.colors!!
+        // First triangle -> RedCoat (R=1, G=0, B=0)
+        assertEquals(1.0f, colors[0], 0.001f)
+        assertEquals(0.0f, colors[2], 0.001f)
+        // Second triangle -> BlueTrim (R=0, G=0, B=1)
+        assertEquals(0.0f, colors[9], 0.001f)
+        assertEquals(1.0f, colors[11], 0.001f)
     }
 }

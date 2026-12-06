@@ -20,7 +20,8 @@ enum class ModelFormat(val badge: String, val defaultMimeType: String) {
     STL("STL", "model/stl"),
     OBJ("OBJ", "model/obj"),
     PLY("PLY", "application/octet-stream"),
-    THREE_MF("3MF", "model/3mf")
+    THREE_MF("3MF", "model/3mf"),
+    OFF("OFF", "application/octet-stream")
 }
 
 enum class MeshRenderMode {
@@ -119,6 +120,12 @@ fun isThreeMfModel(displayName: String, mimeType: String? = null): Boolean {
     return lower == "model/3mf" || lower == "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
 }
 
+fun isOffModel(displayName: String, mimeType: String? = null): Boolean {
+    if (displayName.endsWith(".off", ignoreCase = true)) return true
+    val lower = mimeType?.lowercase(Locale.US).orEmpty()
+    return lower == "model/off" || lower == "application/off"
+}
+
 fun detectModelFormat(displayName: String, mimeType: String? = null): ModelFormat? = when {
     isGlbModel(displayName, mimeType) -> ModelFormat.GLB
     isGltfModel(displayName, mimeType) -> ModelFormat.GLTF
@@ -126,6 +133,7 @@ fun detectModelFormat(displayName: String, mimeType: String? = null): ModelForma
     isObjModel(displayName, mimeType) -> ModelFormat.OBJ
     isPlyModel(displayName, mimeType) -> ModelFormat.PLY
     isThreeMfModel(displayName, mimeType) -> ModelFormat.THREE_MF
+    isOffModel(displayName, mimeType) -> ModelFormat.OFF
     else -> null
 }
 
