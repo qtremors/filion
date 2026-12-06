@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -74,12 +76,14 @@ import dev.qtremors.filion.ui.ViewerErrorCard
 import dev.qtremors.filion.ui.ViewerStatusCard
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.ui.showFilionToast
+import io.github.sceneview.RenderInvalidator
 import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.model.ModelInstance
+import io.github.sceneview.node.ModelNode as FilamentModelNode
 import io.github.sceneview.node.Node
 import io.github.sceneview.rememberCameraManipulator
 import io.github.sceneview.rememberCameraNode
@@ -96,6 +100,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.nio.channels.Channels
+import kotlin.math.pow
 
 @Composable
 fun ModelViewerScreen(
@@ -131,6 +137,9 @@ fun ModelViewerScreen(
     var playlistVisible by remember { mutableStateOf(false) }
     var autoRotationAngle by remember(reference) { mutableFloatStateOf(0f) }
     var cameraResetTick by remember(reference) { mutableIntStateOf(0) }
+    var cameraHomePosition by remember(reference) { mutableStateOf(Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)) }
+    var preShowcaseAutoRotate by remember(reference) { mutableStateOf(false) }
+    var pendingExportSnapshot by remember { mutableStateOf<Pair<ParsedMesh, MeshMaterialPreset>?>(null) }
 
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -193,6 +202,7 @@ fun ModelViewerScreen(
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
     val environmentLoader = rememberEnvironmentLoader(engine)
+    val renderInvalidator = remember { RenderInvalidator() }
     val environment = rememberEnvironment(environmentLoader, isOpaque = false)
     val mainLightNode = rememberMainLightNode(engine) {
         intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
@@ -202,20 +212,42 @@ fun ModelViewerScreen(
     }
     val cameraNode = rememberCameraNode(engine) {
         position = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)
+        setExposure(CAMERA_APERTURE, CAMERA_SHUTTER_SPEED, CAMERA_BASE_ISO)
     }
     val cameraManipulator = key(reference, cameraResetTick) {
         rememberCameraManipulator(
-            orbitHomePosition = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z),
+            orbitHomePosition = cameraHomePosition,
             targetPosition = Position(0f, 0f, 0f)
         )
     }
 
     var modelInstance by remember(reference) { mutableStateOf<ModelInstance?>(null) }
+    var activeModelNode by remember(reference) { mutableStateOf<FilamentModelNode?>(null) }
     var assetStats by remember(reference) { mutableStateOf<ModelAssetStats?>(null) }
     var parsedMesh by remember(reference) { mutableStateOf<ParsedMesh?>(null) }
     var appliedMeshMaterial by remember(reference) { mutableStateOf(MeshMaterialPreset.Slate) }
     var appliedRenderMode by remember(reference) { mutableStateOf(MeshRenderMode.Solid) }
     var gridInstance by remember { mutableStateOf<ModelInstance?>(null) }
+    var renderedFramesAfterLoad by remember(reference) { mutableIntStateOf(0) }
+
+    DisposableEffect(modelInstance, modelLoader) {
+        val instance = modelInstance
+        onDispose {
+            activeModelNode = null
+            if (instance != null) {
+                runCatching { modelLoader.destroyModel(instance.asset) }
+            }
+        }
+    }
+
+    DisposableEffect(gridInstance, modelLoader) {
+        val instance = gridInstance
+        onDispose {
+            if (instance != null) {
+                runCatching { modelLoader.destroyModel(instance.asset) }
+            }
+        }
+    }
 
     val modelViewerError = stringResource(R.string.model_viewer_error)
     val backgroundColor = when (viewerState.backgroundMode) {
@@ -225,35 +257,38 @@ fun ModelViewerScreen(
     }
     val isDarkBackdrop = backgroundColor.luminance() < 0.5f
 
-    LaunchedEffect(
-        mainLightNode,
-        fillLightNode,
-        environment,
-        animatedLightBrightness,
-        viewerState.lightAzimuthDeg,
-        viewerState.lightPreset
-    ) {
+    SideEffect {
         val preset = viewerState.lightPreset
         val rad = Math.toRadians(viewerState.lightAzimuthDeg.toDouble())
-        val dx = (-kotlin.math.sin(rad) * 0.82).toFloat()
-        val dy = -0.57f
-        val dz = (-kotlin.math.cos(rad) * 0.82).toFloat()
+        val dx = (-kotlin.math.sin(rad) * 0.85).toFloat()
+        val dy = -0.52f
+        val dz = (-kotlin.math.cos(rad) * 0.85).toFloat()
         mainLightNode.lightDirection = Float3(dx, dy, dz)
         mainLightNode.color = Float4(preset.mainR, preset.mainG, preset.mainB, 1f)
         mainLightNode.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
-        fillLightNode.lightDirection = Float3(-dx, -0.35f, -dz)
+        // Opposite wrap light angled gently upward to illuminate undersides and recessed cavities
+        fillLightNode.lightDirection = Float3(-dx, 0.22f, -dz)
         fillLightNode.color = Float4(preset.fillR, preset.fillG, preset.fillB, 1f)
         fillLightNode.intensity = MAIN_LIGHT_INTENSITY * preset.fillRatio * animatedLightBrightness
-        environment.indirectLight?.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
+        environment.indirectLight?.intensity = IBL_INTENSITY * preset.iblRatio * animatedLightBrightness
+        val iso = (CAMERA_BASE_ISO * animatedLightBrightness.pow(1.6f)).coerceIn(25f, 2400f)
+        cameraNode.setExposure(CAMERA_APERTURE, CAMERA_SHUTTER_SPEED, iso)
+        renderInvalidator.requestRender()
     }
 
-    LaunchedEffect(viewerState.showGroundGrid, isDarkBackdrop, modelLoader) {
-        if (viewerState.showGroundGrid) {
-            val gridGlb = withContext(Dispatchers.Default) {
-                buildGroundGridGlbBuffer(isDarkBackdrop = isDarkBackdrop)
+    LaunchedEffect(viewerState.showGroundGrid, viewerState.loading, isDarkBackdrop, parsedMesh, modelLoader) {
+        if (viewerState.showGroundGrid && !viewerState.loading) {
+            val yOffset = (parsedMesh?.minBounds?.getOrNull(1)?.minus(0.01f) ?: -0.52f).coerceIn(-1.2f, 0.2f)
+            val created = runCatching {
+                val gridGlb = withContext(Dispatchers.Default) {
+                    buildGroundGridGlbBuffer(yOffset = yOffset, isDarkBackdrop = isDarkBackdrop)
+                }
+                modelLoader.createModelInstance(gridGlb)
+            }.getOrNull()
+            if (created != null) {
+                gridInstance = created
             }
-            gridInstance = modelLoader.createModelInstance(gridGlb)
-        } else {
+        } else if (!viewerState.showGroundGrid) {
             gridInstance = null
         }
     }
@@ -261,16 +296,21 @@ fun ModelViewerScreen(
     val exportGlbLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("model/gltf-binary")
     ) { targetUri ->
-        val mesh = parsedMesh ?: return@rememberLauncherForActivityResult
+        val snapshot = pendingExportSnapshot
+        pendingExportSnapshot = null
+        val mesh = snapshot?.first ?: parsedMesh ?: return@rememberLauncherForActivityResult
+        val material = snapshot?.second ?: viewerState.meshMaterial
         if (targetUri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    val glb = buildGlbBufferFromMesh(mesh, viewerState.meshMaterial, MeshRenderMode.Solid)
-                    val bytes = ByteArray(glb.remaining())
-                    glb.get(bytes)
+                    val glb = buildGlbBufferFromMesh(mesh, material, MeshRenderMode.Solid)
                     context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                        out.write(bytes)
+                        Channels.newChannel(out).use { channel ->
+                            while (glb.hasRemaining()) {
+                                channel.write(glb)
+                            }
+                        }
                     } ?: error("Unable to open output stream")
                 }.isSuccess
             }
@@ -310,6 +350,8 @@ fun ModelViewerScreen(
 
     val resetView = {
         autoRotationAngle = 0f
+        cameraHomePosition = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)
+        cameraNode.position = cameraHomePosition
         cameraResetTick += 1
         viewerState = viewerState.copy(
             zoomScale = 1f,
@@ -324,6 +366,8 @@ fun ModelViewerScreen(
 
     val applyCameraPreset: (CameraAnglePreset) -> Unit = { preset ->
         autoRotationAngle = 0f
+        cameraHomePosition = Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)
+        cameraNode.position = cameraHomePosition
         cameraResetTick += 1
         viewerState = viewerState.copy(
             autoRotate = false,
@@ -336,7 +380,12 @@ fun ModelViewerScreen(
     }
 
     val saveCameraBookmark: () -> Unit = {
-        val nextNum = cameraBookmarks.size + 1
+        val nextNum = (cameraBookmarks.mapNotNull { bm ->
+            Regex("(\\d+)$").find(bm.label.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }.maxOrNull() ?: 0) + 1
+        val eye = cameraNode.position
+        val validEye = eye.x.isFinite() && eye.y.isFinite() && eye.z.isFinite() &&
+            (eye.x * eye.x + eye.y * eye.y + eye.z * eye.z) > 0.01f
         val bookmark = CameraBookmark(
             id = "bm_${System.currentTimeMillis()}",
             label = resources.getString(R.string.model_viewer_view_label, nextNum),
@@ -347,7 +396,10 @@ fun ModelViewerScreen(
             lightAzimuthDeg = viewerState.lightAzimuthDeg,
             lightPreset = viewerState.lightPreset,
             backgroundMode = viewerState.backgroundMode,
-            meshMaterial = viewerState.meshMaterial
+            meshMaterial = viewerState.meshMaterial,
+            cameraEyeX = if (validEye) eye.x else null,
+            cameraEyeY = if (validEye) eye.y else null,
+            cameraEyeZ = if (validEye) eye.z else null
         )
         cameraBookmarks = preferences.saveCameraBookmark(canonicalKey, bookmark)
         context.showFilionToast(resources.getString(R.string.model_viewer_view_saved))
@@ -355,6 +407,18 @@ fun ModelViewerScreen(
 
     val applyCameraBookmark: (CameraBookmark) -> Unit = { bookmark ->
         autoRotationAngle = 0f
+        val ex = bookmark.cameraEyeX
+        val ey = bookmark.cameraEyeY
+        val ez = bookmark.cameraEyeZ
+        cameraHomePosition = if (ex != null && ey != null && ez != null &&
+            ex.isFinite() && ey.isFinite() && ez.isFinite() &&
+            (ex * ex + ey * ey + ez * ez) > 0.01f
+        ) {
+            Position(ex, ey, ez)
+        } else {
+            Position(0f, CAMERA_HOME_Y, CAMERA_HOME_Z)
+        }
+        cameraNode.position = cameraHomePosition
         cameraResetTick += 1
         viewerState = viewerState.copy(
             autoRotate = false,
@@ -377,6 +441,7 @@ fun ModelViewerScreen(
     }
 
     val enterShowcaseMode: () -> Unit = {
+        preShowcaseAutoRotate = viewerState.autoRotate
         showcaseExitHintVisible = true
         viewerState = viewerState.copy(
             showcaseMode = true,
@@ -390,7 +455,8 @@ fun ModelViewerScreen(
         showcaseExitHintVisible = false
         viewerState = viewerState.copy(
             showcaseMode = false,
-            uiVisible = true
+            uiVisible = true,
+            autoRotate = preShowcaseAutoRotate
         )
     }
 
@@ -415,11 +481,13 @@ fun ModelViewerScreen(
 
     LaunchedEffect(reference, title, mimeType, modelLoader) {
         viewerState = viewerState.copy(loading = true, errorMessage = null, activeAnimationIndex = 0)
+        renderedFramesAfterLoad = 0
         modelInstance = null
         assetStats = null
         parsedMesh = null
+        var loadedResult: LoadedModelResult? = null
         try {
-            val result = loadAnyModelInstance(
+            loadedResult = loadAnyModelInstance(
                 context = context,
                 modelLoader = modelLoader,
                 reference = reference,
@@ -427,13 +495,20 @@ fun ModelViewerScreen(
                 mimeType = mimeType,
                 material = viewerState.meshMaterial
             )
-            modelInstance = result.instance
-            assetStats = result.stats
-            parsedMesh = result.parsedMesh
+            if (!isActive) {
+                runCatching { modelLoader.destroyModel(loadedResult.instance.asset) }
+                return@LaunchedEffect
+            }
+            modelInstance = loadedResult.instance
+            assetStats = loadedResult.stats
+            parsedMesh = loadedResult.parsedMesh
             appliedMeshMaterial = viewerState.meshMaterial
             appliedRenderMode = MeshRenderMode.Solid
             viewerState = viewerState.copy(loading = false, renderMode = MeshRenderMode.Solid)
         } catch (error: CancellationException) {
+            if (loadedResult != null && modelInstance !== loadedResult.instance) {
+                runCatching { modelLoader.destroyModel(loadedResult.instance.asset) }
+            }
             throw error
         } catch (error: Throwable) {
             viewerState = viewerState.copy(
@@ -451,37 +526,86 @@ fun ModelViewerScreen(
     // Re-tint or switch wireframe mode on parsed meshes instantaneously without re-reading disk files
     LaunchedEffect(parsedMesh, viewerState.meshMaterial, viewerState.renderMode) {
         val mesh = parsedMesh
-        val materialChanged = !mesh?.hasVertexColors.let { it == true } && viewerState.meshMaterial != appliedMeshMaterial
+        val materialChanged = mesh?.hasVertexColors == false && viewerState.meshMaterial != appliedMeshMaterial
         val modeChanged = viewerState.renderMode != appliedRenderMode
         if (mesh != null && (materialChanged || modeChanged)) {
-            val glbBuffer = withContext(Dispatchers.Default) {
-                buildGlbBufferFromMesh(mesh, viewerState.meshMaterial, viewerState.renderMode)
+            var rebuilt: ModelInstance? = null
+            try {
+                val glbBuffer = withContext(Dispatchers.Default) {
+                    buildGlbBufferFromMesh(mesh, viewerState.meshMaterial, viewerState.renderMode)
+                }
+                rebuilt = modelLoader.createModelInstance(glbBuffer)
+                if (!isActive) {
+                    runCatching { modelLoader.destroyModel(rebuilt.asset) }
+                    return@LaunchedEffect
+                }
+                renderedFramesAfterLoad = 0
+                modelInstance = rebuilt
+                appliedMeshMaterial = viewerState.meshMaterial
+                appliedRenderMode = viewerState.renderMode
+            } catch (error: CancellationException) {
+                if (rebuilt != null && modelInstance !== rebuilt) {
+                    runCatching { modelLoader.destroyModel(rebuilt.asset) }
+                }
+                throw error
+            } catch (_: Throwable) {
+                context.showFilionToast(modelViewerError)
             }
-            modelInstance = modelLoader.createModelInstance(glbBuffer)
-            appliedMeshMaterial = viewerState.meshMaterial
-            appliedRenderMode = viewerState.renderMode
         }
     }
 
-    // Capture a real 3D render thumbnail once the first rendered frame settles
-    LaunchedEffect(reference, canonicalKey, viewerState.loading, viewerState.errorMessage) {
+    // Drive glTF animation playback explicitly by index so pause and unnamed clips both work reliably
+    LaunchedEffect(activeModelNode, modelInstance, viewerState.playAnimation, viewerState.activeAnimationIndex, assetStats) {
+        val node = activeModelNode ?: return@LaunchedEffect
+        val animCount = assetStats?.animationNames?.size ?: node.animationCount
+        node.playingAnimations.keys.toList().forEach { idx ->
+            runCatching { node.stopAnimation(idx) }
+        }
+        if (viewerState.playAnimation && animCount > 0) {
+            val idx = viewerState.activeAnimationIndex.coerceIn(0, animCount - 1)
+            runCatching { node.playAnimation(idx, loop = true) }
+        }
+    }
+
+    // Capture a real 3D render thumbnail only after resources finish loading and frames have rendered
+    LaunchedEffect(reference, canonicalKey, modelInstance, viewerState.loading, viewerState.errorMessage) {
         if (!viewerState.loading && viewerState.errorMessage == null && modelInstance != null) {
-            delay(450L)
-            val textureView = findTextureView(view.rootView)
-            val rawBitmap = runCatching { textureView?.bitmap }.getOrNull()
-            if (rawBitmap != null) {
-                try {
-                    ModelThumbnailCache.saveFromTextureBitmap(context, canonicalKey, rawBitmap)
-                } finally {
-                    rawBitmap.recycle()
+            var waited = 0
+            while (waited < 30 && (modelLoader.isLoading || modelLoader.progress < 1f || renderedFramesAfterLoad < 4)) {
+                delay(80L)
+                waited++
+            }
+            delay(140L)
+            val backdropArgb = backgroundColor.toArgb()
+            repeat(2) { attempt ->
+                val textureView = findTextureView(view.rootView)
+                val rawBitmap = runCatching { textureView?.bitmap }.getOrNull()
+                if (rawBitmap != null) {
+                    val saved = try {
+                        ModelThumbnailCache.saveFromTextureBitmap(
+                            context = context,
+                            canonicalKey = canonicalKey,
+                            source = rawBitmap,
+                            backdropColorArgb = backdropArgb
+                        )
+                    } finally {
+                        rawBitmap.recycle()
+                    }
+                    if (saved) return@LaunchedEffect
                 }
+                if (attempt == 0) delay(350L)
             }
         }
     }
 
     val captureCurrentRender: () -> Bitmap? = {
         val textureView = findTextureView(view.rootView)
-        runCatching { textureView?.bitmap }.getOrNull()
+        val raw = runCatching { textureView?.bitmap }.getOrNull()
+        if (raw != null) {
+            compositeOverBackdrop(raw, backgroundColor.toArgb())
+        } else {
+            null
+        }
     }
 
     val saveRenderSnapshot: () -> Unit = {
@@ -491,8 +615,11 @@ fun ModelViewerScreen(
         } else {
             scope.launch {
                 val base = title.substringBeforeLast('.').ifBlank { "Model" }
-                val result = CanvasExportHelper.saveToGallery(context, snapshot, baseName = "Render_$base")
-                snapshot.recycle()
+                val result = try {
+                    CanvasExportHelper.saveToGallery(context, snapshot, baseName = "Render_$base")
+                } finally {
+                    snapshot.recycle()
+                }
                 if (result.isSuccess) {
                     context.showFilionToast(resources.getString(R.string.model_viewer_snapshot_saved))
                 } else {
@@ -520,6 +647,7 @@ fun ModelViewerScreen(
                 surfaceType = SurfaceType.TextureSurface,
                 engine = engine,
                 modelLoader = modelLoader,
+                renderInvalidator = renderInvalidator,
                 cameraNode = cameraNode,
                 cameraManipulator = cameraManipulator,
                 isOpaque = false,
@@ -527,6 +655,16 @@ fun ModelViewerScreen(
                 mainLightNode = mainLightNode,
                 fillLightNode = fillLightNode,
                 autoFitContent = false,
+                onFrame = {
+                    if (!viewerState.loading &&
+                        modelInstance != null &&
+                        !modelLoader.isLoading &&
+                        modelLoader.progress >= 1f &&
+                        renderedFramesAfterLoad < 6
+                    ) {
+                        renderedFramesAfterLoad++
+                    }
+                },
                 onGestureListener = rememberOnGestureListener(
                     onSingleTapConfirmed = { _, _ ->
                         if (viewerState.showcaseMode) {
@@ -545,8 +683,6 @@ fun ModelViewerScreen(
                 )
             ) {
                 val currentGlb = modelInstance
-                val selectedAnimationName = assetStats?.animationNames
-                    ?.getOrNull(viewerState.activeAnimationIndex)
                 if (currentGlb != null) {
                     Node(
                         scale = Scale(animatedZoomScale),
@@ -559,10 +695,15 @@ fun ModelViewerScreen(
                     ) {
                         ModelNode(
                             modelInstance = currentGlb,
-                            autoAnimate = viewerState.playAnimation,
-                            animationName = selectedAnimationName,
+                            autoAnimate = false,
+                            animationName = null,
                             scaleToUnits = 1.0f,
-                            centerOrigin = Position(0f, 0f, 0f)
+                            centerOrigin = Position(0f, 0f, 0f),
+                            apply = {
+                                if (activeModelNode !== this) {
+                                    activeModelNode = this
+                                }
+                            }
                         )
                         val activeGrid = gridInstance
                         if (activeGrid != null) {
@@ -675,8 +816,12 @@ fun ModelViewerScreen(
 
             val exportGlbCallback: (() -> Unit)? = if (parsedMesh != null && !viewerState.loading && viewerState.errorMessage == null) {
                 {
-                    val base = title.substringBeforeLast('.').ifBlank { "Model" }
-                    exportGlbLauncher.launch("$base.glb")
+                    val mesh = parsedMesh
+                    if (mesh != null) {
+                        pendingExportSnapshot = mesh to viewerState.meshMaterial
+                        val base = title.substringBeforeLast('.').ifBlank { "Model" }
+                        exportGlbLauncher.launch("$base.glb")
+                    }
                 }
             } else null
 
@@ -767,8 +912,24 @@ fun ModelViewerScreen(
     }
 }
 
-private const val MAIN_LIGHT_INTENSITY = 10_000f
-private const val FILL_LIGHT_INTENSITY = 3_000f
+private fun compositeOverBackdrop(raw: Bitmap, backdropArgb: Int): Bitmap {
+    return try {
+        val out = Bitmap.createBitmap(raw.width.coerceAtLeast(1), raw.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(backdropArgb)
+        canvas.drawBitmap(raw, 0f, 0f, null)
+        out
+    } finally {
+        raw.recycle()
+    }
+}
+
+private const val MAIN_LIGHT_INTENSITY = 85_000f
+private const val FILL_LIGHT_INTENSITY = 42_000f
+private const val IBL_INTENSITY = 55_000f
+private const val CAMERA_APERTURE = 8.0f
+private const val CAMERA_SHUTTER_SPEED = 0.008f
+private const val CAMERA_BASE_ISO = 200f
 private const val MAX_FRAME_DELTA_SECONDS = 0.05f
 private const val CAMERA_HOME_Y = 0.22f
 private const val CAMERA_HOME_Z = 2.5f

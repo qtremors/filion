@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -53,8 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.ModelTarget
@@ -76,6 +80,7 @@ internal fun ModelPlaylistSheet(
     @Suppress("DEPRECATION")
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = rememberFilionHaptics()
+    val focusManager = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
 
@@ -187,6 +192,8 @@ internal fun ModelPlaylistSheet(
                     placeholder = { Text(stringResource(R.string.search_placeholder)) },
                     singleLine = true,
                     shape = CircleShape,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
@@ -235,7 +242,7 @@ internal fun ModelPlaylistSheet(
                 ) {
                     itemsIndexed(
                         items = filtered,
-                        key = { _, model -> model.canonicalKey }
+                        key = { index, model -> "${index}_${model.canonicalKey}" }
                     ) { index, model ->
                         val isCurrent = model.canonicalKey == currentModelKey
                         val isFav = model.canonicalKey in favoriteKeys

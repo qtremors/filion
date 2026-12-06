@@ -217,17 +217,20 @@ private suspend fun loadGltfModelInstance(
     val directBuffer = withContext(Dispatchers.IO) {
         when (uri?.scheme) {
             "content", "android.resource" -> {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("Unable to open GLTF URI: $reference")
+                val bytes = context.contentResolver.openInputStream(uri)?.use {
+                    readStreamBounded(it, MAX_DIRECT_MODEL_BYTES)
+                } ?: error("Unable to open GLTF URI: $reference")
                 prepareGltfDirectBuffer(bytes, baseDir = null)
             }
             "file" -> {
                 val file = File(uri.path ?: reference)
-                prepareGltfDirectBuffer(file.readBytes(), baseDir = file.parentFile)
+                val bytes = file.inputStream().use { readStreamBounded(it, MAX_DIRECT_MODEL_BYTES) }
+                prepareGltfDirectBuffer(bytes, baseDir = file.parentFile)
             }
             else -> {
                 val file = File(reference)
-                prepareGltfDirectBuffer(file.readBytes(), baseDir = file.parentFile)
+                val bytes = file.inputStream().use { readStreamBounded(it, MAX_DIRECT_MODEL_BYTES) }
+                prepareGltfDirectBuffer(bytes, baseDir = file.parentFile)
             }
         }
     }

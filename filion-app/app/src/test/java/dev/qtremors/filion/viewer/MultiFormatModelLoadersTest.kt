@@ -430,4 +430,142 @@ class MultiFormatModelLoadersTest {
         """.trimIndent().toByteArray(Charsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { parsePlyBytes(maliciousPly) }
     }
+
+    @Test
+    fun `parseThreeMfBytes supports Production Extension p_path, centimeter units, and mirrored winding`() {
+        val rootXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model unit="centimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+                   xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">
+              <resources>
+                <object id="10" type="model">
+                  <components>
+                    <component p:path="/3D/Objects/part1.model" objectid="1" transform="-1 0 0 0 1 0 0 0 1 0 0 0" />
+                  </components>
+                </object>
+              </resources>
+              <build>
+                <item objectid="10" />
+              </build>
+            </model>
+        """.trimIndent()
+
+        val partXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <model unit="centimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+              <resources>
+                <object id="1" type="model">
+                  <mesh>
+                    <vertices>
+                      <vertex x="0" y="0" z="0" />
+                      <vertex x="2" y="0" z="0" />
+                      <vertex x="0" y="3" z="0" />
+                    </vertices>
+                    <triangles>
+                      <triangle v1="0" v2="1" v3="2" />
+                    </triangles>
+                  </mesh>
+                </object>
+              </resources>
+            </model>
+        """.trimIndent()
+
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zip ->
+            zip.putNextEntry(ZipEntry("3D/3dmodel.model"))
+            zip.write(rootXml.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("3D/Objects/part1.model"))
+            zip.write(partXml.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        val mesh = parseThreeMfBytes(baos.toByteArray(), targetUnits = 1.0f)
+        assertEquals(1, mesh.triangleCount)
+        // 2 cm x 3 cm scaled to mm -> 20 mm x 30 mm
+        assertEquals(20f, mesh.rawSizeX, 0.01f)
+        assertEquals(30f, mesh.rawSizeY, 0.01f)
+        // Mirrored X transform flips winding so outward face normal remains +Z instead of inverted -Z
+        assertEquals(1f, mesh.normals[2], 0.01f)
+    }
+
+    @Test
+    fun `parseOffBytes preserves NOFF normals without mistaking them for RGB colors and rejects BINARY`() {
+        val noff = """
+            NOFF
+            3 1 0
+            0 0 0 0 0 1
+            1 0 0 0 0 1
+            0 1 0 0 0 1
+            3 0 1 2
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val mesh = parseOffBytes(noff)
+        assertEquals(1, mesh.triangleCount)
+        assertFalse(mesh.hasVertexColors)
+        assertEquals(1f, mesh.normals[2], 0.001f)
+
+        val binaryOff = "OFF BINARY\n3 1 0\n".toByteArray(Charsets.UTF_8)
+        assertThrows(IllegalArgumentException::class.java) { parseOffBytes(binaryOff) }
+    }
+
+    @Test
+    fun `normalizeMesh filters non-finite NaN triangles and buildGlb encodes linear material colors`() {
+        val raw = ParsedMesh(
+            positions = floatArrayOf(
+                Float.NaN, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f,
+                0f, 0f, 0f, 2f, 0f, 0f, 0f, 2f, 0f
+            ),
+            normals = floatArrayOf(
+                0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f,
+                0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f
+            ),
+            triangleCount = 2
+        )
+        val normalized = normalizeMesh(raw)
+        assertEquals(1, normalized.triangleCount)
+        assertTrue(normalized.minBounds.all { it.isFinite() })
+        assertTrue(normalized.maxBounds.all { it.isFinite() })
+
+        val glb = buildGlbBufferFromMesh(normalized, MeshMaterialPreset.Clay, MeshRenderMode.Solid)
+        glb.order(ByteOrder.LITTLE_ENDIAN)
+        glb.position(12)
+        val jsonLen = glb.int
+        glb.int
+        val json = String(ByteArray(jsonLen).also { glb.get(it) }, Charsets.UTF_8)
+        // Clay sRGB R = 0.82 -> linear ~ 0.638 (not raw 0.820)
+        assertTrue(json.contains("\"baseColorFactor\":[0.638"))
+    }
+
+    @Test
+    fun `parsers handle UTF-8 BOM, tab separators, inline comments, and crossed PLY point clouds`() {
+        val bomStl = "\uFEFFsolid test\nfacet\tnormal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid\n"
+            .toByteArray(Charsets.UTF_8)
+        assertEquals(1, parseStlBytes(bomStl).triangleCount)
+
+        val bomObj = "\uFEFFv 0 0 0 # origin\nv 1 0 0\nv 0 1 0\nusemtl\tRed\nf 1 2 3 # tri\n".toByteArray(Charsets.UTF_8)
+        val mtl = "\uFEFFnewmtl\tRed # paint\nKd 1.0 0.0 0.0\n".byteInputStream(Charsets.UTF_8)
+        val objMesh = parseObjBytes(bomObj, materialColors = parseMtlStream(mtl))
+        assertEquals(1, objMesh.triangleCount)
+        assertTrue(objMesh.hasVertexColors)
+
+        val cloudPly = """
+            ply
+            format ascii 1.0
+            element vertex 2
+            property float x
+            property float y
+            property float z
+            property uchar diffuse_red
+            property uchar diffuse_green
+            property uchar diffuse_blue
+            end_header
+            0 0 0 255 0 0
+            1 1 1 0 255 0
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val cloudMesh = parsePlyBytes(cloudPly)
+        assertTrue(cloudMesh.hasVertexColors)
+        // Crossed dual-plane splats produce 2 triangles per point
+        assertEquals(4, cloudMesh.triangleCount)
+    }
 }

@@ -117,15 +117,20 @@ object CanvasExportHelper {
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                 ?: throw IllegalStateException("Could not create MediaStore entry")
 
-            resolver.openOutputStream(uri)?.use { outputStream ->
-                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)) {
-                    throw IllegalStateException("Failed to compress bitmap")
-                }
-            } ?: throw IllegalStateException("Could not open output stream")
+            try {
+                resolver.openOutputStream(uri)?.use { outputStream ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)) {
+                        throw IllegalStateException("Failed to compress bitmap")
+                    }
+                } ?: throw IllegalStateException("Could not open output stream")
 
-            contentValues.clear()
-            contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, contentValues, null, null)
+                contentValues.clear()
+                contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, contentValues, null, null)
+            } catch (e: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
 
             uri
         }
@@ -140,6 +145,10 @@ object CanvasExportHelper {
             val exportDir = File(context.cacheDir, "canvas_exports")
             if (!exportDir.exists()) {
                 exportDir.mkdirs()
+            } else {
+                // Prune older share cache files so cacheDir does not grow unboundedly
+                val existing = exportDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
+                existing.drop(5).forEach { old -> runCatching { old.delete() } }
             }
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val file = File(exportDir, "${baseName}_$timestamp.png")

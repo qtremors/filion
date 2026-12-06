@@ -1,10 +1,18 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.7
+> **Version:** 0.2.8
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.8] - 2026-12-06
+
+- Overhauled 3D Viewer Studio Lighting to physically accurate Filament intensities (85k lux key light, 55k lux ambient IBL, upward opposite wrap fill light, brighter `f/8` camera exposure with brightness-scaled ISO, and live `RenderInvalidator` redraws across a 35% to 300% range) so dark and metallic PBR models render brightly and clearly.
+- Fixed `FilamentAsset` GPU memory leaks on model and grid replacement, reused the Filament `SceneView` surface across Playlist Previous/Next navigation, and moved per-frame light updates into `SideEffect`.
+- Fixed 3D model render thumbnails capturing blank frames by waiting for `ModelLoader` completion and rendered frames, rejecting empty captures in `ModelThumbnailCache`, compositing snapshots and thumbnails over the active backdrop, serializing cache writes/clears with a `Mutex`, and bounding disk cache size (200 files / 25 MB).
+- Fixed glTF animation Pause and unnamed animation clip playback via explicit index-based `ModelNode.playAnimation` / `stopAnimation`, synced Saved Camera Bookmarks with touch orbit/zoom positions, restored prior Auto-Rotate state on Showcase exit, anchored the Ground Grid dynamically to mesh bounds, streamed GLB export directly without heap copies, and made viewer drawers and Details scrollable.
+- Upgraded multi-format 3D parsers: added 3MF Production Extension (`p:path`) multi-file support, `<model unit>` millimeter scaling, and negative-determinant mirrored winding correction; fixed `NOFF` normals being misread as RGB colors; filtered `NaN`/`Infinity` vertices; applied sRGB-to-linear conversion to mesh materials and grid axes; switched Solid+Wireframe to normal-offset edges with exact bounds; added crossed dual-plane PLY point-cloud splats and UTF-8 BOM handling across parsers; and cleaned up failed gallery exports and stale share cache files in `CanvasExportHelper`.
 
 ## [0.2.7] - 2026-12-06
 

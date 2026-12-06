@@ -49,7 +49,10 @@ data class CameraBookmark(
     val lightAzimuthDeg: Float = 45f,
     val lightPreset: StudioLightPreset = StudioLightPreset.Neutral,
     val backgroundMode: ModelViewerBackground = ModelViewerBackground.Theme,
-    val meshMaterial: MeshMaterialPreset = MeshMaterialPreset.Slate
+    val meshMaterial: MeshMaterialPreset = MeshMaterialPreset.Slate,
+    val cameraEyeX: Float? = null,
+    val cameraEyeY: Float? = null,
+    val cameraEyeZ: Float? = null
 )
 
 enum class HomeViewMode {
@@ -518,15 +521,18 @@ class FilionPreferences(context: Context) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id")
             if (id.isBlank()) continue
+            val eyeX = if (obj.has("cameraEyeX")) obj.optDouble("cameraEyeX", Double.NaN).toFloat().takeIf { it.isFinite() } else null
+            val eyeY = if (obj.has("cameraEyeY")) obj.optDouble("cameraEyeY", Double.NaN).toFloat().takeIf { it.isFinite() } else null
+            val eyeZ = if (obj.has("cameraEyeZ")) obj.optDouble("cameraEyeZ", Double.NaN).toFloat().takeIf { it.isFinite() } else null
             list.add(
                 CameraBookmark(
                     id = id,
                     label = obj.optString("label", "View ${i + 1}"),
-                    zoomScale = obj.optDouble("zoomScale", 1.0).toFloat(),
-                    rotationX = obj.optDouble("rotationX", 0.0).toFloat(),
-                    rotationY = obj.optDouble("rotationY", 0.0).toFloat(),
-                    lightBrightness = obj.optDouble("lightBrightness", 1.0).toFloat(),
-                    lightAzimuthDeg = obj.optDouble("lightAzimuthDeg", 45.0).toFloat(),
+                    zoomScale = obj.optDouble("zoomScale", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.3f, 4f) ?: 1f,
+                    rotationX = obj.optDouble("rotationX", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f,
+                    rotationY = obj.optDouble("rotationY", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f,
+                    lightBrightness = obj.optDouble("lightBrightness", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.35f, 3f) ?: 1f,
+                    lightAzimuthDeg = obj.optDouble("lightAzimuthDeg", 45.0).toFloat().takeIf { it.isFinite() } ?: 45f,
                     lightPreset = StudioLightPreset.entries.firstOrNull {
                         it.name == obj.optString("lightPreset")
                     } ?: StudioLightPreset.Neutral,
@@ -535,7 +541,10 @@ class FilionPreferences(context: Context) {
                     } ?: ModelViewerBackground.Theme,
                     meshMaterial = MeshMaterialPreset.entries.firstOrNull {
                         it.name == obj.optString("meshMaterial")
-                    } ?: MeshMaterialPreset.Slate
+                    } ?: MeshMaterialPreset.Slate,
+                    cameraEyeX = eyeX,
+                    cameraEyeY = eyeY,
+                    cameraEyeZ = eyeZ
                 )
             )
         }
@@ -574,14 +583,22 @@ class FilionPreferences(context: Context) {
                     JSONObject().apply {
                         put("id", b.id)
                         put("label", b.label)
-                        put("zoomScale", b.zoomScale.toDouble())
-                        put("rotationX", b.rotationX.toDouble())
-                        put("rotationY", b.rotationY.toDouble())
-                        put("lightBrightness", b.lightBrightness.toDouble())
-                        put("lightAzimuthDeg", b.lightAzimuthDeg.toDouble())
+                        put("zoomScale", b.zoomScale.takeIf { it.isFinite() }?.toDouble() ?: 1.0)
+                        put("rotationX", b.rotationX.takeIf { it.isFinite() }?.toDouble() ?: 0.0)
+                        put("rotationY", b.rotationY.takeIf { it.isFinite() }?.toDouble() ?: 0.0)
+                        put("lightBrightness", b.lightBrightness.takeIf { it.isFinite() }?.toDouble() ?: 1.0)
+                        put("lightAzimuthDeg", b.lightAzimuthDeg.takeIf { it.isFinite() }?.toDouble() ?: 45.0)
                         put("lightPreset", b.lightPreset.name)
                         put("backgroundMode", b.backgroundMode.name)
                         put("meshMaterial", b.meshMaterial.name)
+                        val ex = b.cameraEyeX
+                        val ey = b.cameraEyeY
+                        val ez = b.cameraEyeZ
+                        if (ex != null && ey != null && ez != null && ex.isFinite() && ey.isFinite() && ez.isFinite()) {
+                            put("cameraEyeX", ex.toDouble())
+                            put("cameraEyeY", ey.toDouble())
+                            put("cameraEyeZ", ez.toDouble())
+                        }
                     }
                 )
             }

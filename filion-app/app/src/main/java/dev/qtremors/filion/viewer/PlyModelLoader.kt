@@ -53,7 +53,7 @@ fun parsePlyBytes(bytes: ByteArray, targetUnits: Float = 1.0f): ParsedMesh {
  */
 fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedMesh {
     val buffered = BufferedInputStream(inputStream, 64 * 1024)
-    val magicLine = readAsciiLine(buffered)?.trim()
+    val magicLine = readAsciiLine(buffered)?.removePrefix("\uFEFF")?.trim()
     require(magicLine == "ply") { "Invalid PLY header" }
 
     var format: PlyFormat? = null
@@ -66,7 +66,7 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
         if (line.isEmpty() || line.startsWith("comment") || line.startsWith("obj_info")) continue
         if (line == "end_header") break
 
-        val parts = line.split(Regex("\\s+"))
+        val parts = splitWhitespace(line)
         when (parts[0]) {
             "format" -> if (parts.size >= 2) {
                 format = when (parts[1]) {
@@ -113,9 +113,9 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
     val hasNormals = hasNx && hasNy && hasNz
     if (hasNormals) vNorm = FloatArray(vertexCount * 3)
 
-    val hasColors = vertexElement.properties.any { it.name == "red" || it.name == "r" } &&
-        vertexElement.properties.any { it.name == "green" || it.name == "g" } &&
-        vertexElement.properties.any { it.name == "blue" || it.name == "b" }
+    val hasColors = vertexElement.properties.any { it.name == "red" || it.name == "r" || it.name == "diffuse_red" } &&
+        vertexElement.properties.any { it.name == "green" || it.name == "g" || it.name == "diffuse_green" } &&
+        vertexElement.properties.any { it.name == "blue" || it.name == "b" || it.name == "diffuse_blue" }
     if (hasColors) vCol = FloatArray(vertexCount * 3)
 
     val outPositions = FloatList(2048)
@@ -135,7 +135,7 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                     val props = elem.properties.filterIsInstance<PlyProperty.Scalar>()
                     for (v in 0 until elem.count) {
                         val line = readNextNonEmptyLine(buffered) ?: break
-                        val tokens = line.split(Regex("\\s+"))
+                        val tokens = splitWhitespace(line)
                         var x = 0f; var y = 0f; var z = 0f
                         var nx = 0f; var ny = 1f; var nz = 0f
                         var r = 1f; var g = 1f; var b = 1f
@@ -149,9 +149,9 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                                 "nx" -> nx = value
                                 "ny" -> ny = value
                                 "nz" -> nz = value
-                                "red", "r" -> r = normalizeColorComponent(value, prop.type)
-                                "green", "g" -> g = normalizeColorComponent(value, prop.type)
-                                "blue", "b" -> b = normalizeColorComponent(value, prop.type)
+                                "red", "r", "diffuse_red" -> r = normalizeColorComponent(value, prop.type)
+                                "green", "g", "diffuse_green" -> g = normalizeColorComponent(value, prop.type)
+                                "blue", "b", "diffuse_blue" -> b = normalizeColorComponent(value, prop.type)
                             }
                         }
                         vPos[v * 3] = x; vPos[v * 3 + 1] = y; vPos[v * 3 + 2] = z
@@ -185,9 +185,9 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                                         "nx" -> nx = value
                                         "ny" -> ny = value
                                         "nz" -> nz = value
-                                        "red", "r" -> r = normalizeColorComponent(value, prop.type)
-                                        "green", "g" -> g = normalizeColorComponent(value, prop.type)
-                                        "blue", "b" -> b = normalizeColorComponent(value, prop.type)
+                                        "red", "r", "diffuse_red" -> r = normalizeColorComponent(value, prop.type)
+                                        "green", "g", "diffuse_green" -> g = normalizeColorComponent(value, prop.type)
+                                        "blue", "b", "diffuse_blue" -> b = normalizeColorComponent(value, prop.type)
                                     }
                                 }
                                 is PlyProperty.ListProp -> {
@@ -225,7 +225,7 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
                 if (plyFormat == PlyFormat.ASCII) {
                     for (f in 0 until elem.count) {
                         val line = readNextNonEmptyLine(buffered) ?: break
-                        val tokens = line.split(Regex("\\s+"))
+                        val tokens = splitWhitespace(line)
                         if (tokens.isEmpty()) continue
                         val count = tokens[0].toIntOrNull() ?: continue
                         val poly = minOf(count, faceIndices.size, tokens.size - 1)
@@ -299,35 +299,50 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
         }
     }
 
-    // If PLY is a point cloud (vertices without faces), generate compact micro-triangle splats
+    // If PLY is a point cloud (vertices without faces), generate crossed dual-plane micro-triangle splats
+    // so points stay visible from every orbit angle instead of vanishing edge-on
     if (keptTriangles == 0 && vertexCount > 0) {
         var minX = Float.POSITIVE_INFINITY; var minY = Float.POSITIVE_INFINITY; var minZ = Float.POSITIVE_INFINITY
         var maxX = Float.NEGATIVE_INFINITY; var maxY = Float.NEGATIVE_INFINITY; var maxZ = Float.NEGATIVE_INFINITY
         for (i in 0 until vertexCount) {
             val x = vPos[i * 3]; val y = vPos[i * 3 + 1]; val z = vPos[i * 3 + 2]
+            if (!x.isFinite() || !y.isFinite() || !z.isFinite()) continue
             if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
             if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
         }
         val radius = maxOf(maxX - minX, maxY - minY, maxZ - minZ).coerceAtLeast(1e-4f) * 0.004f
-        val stride = if (vertexCount > MAX_RENDER_TRIANGLES) {
-            (vertexCount + MAX_RENDER_TRIANGLES - 1) / MAX_RENDER_TRIANGLES
+        val maxPoints = MAX_RENDER_TRIANGLES / 2
+        val stride = if (vertexCount > maxPoints) {
+            (vertexCount + maxPoints - 1) / maxPoints
         } else 1
-        sourceTriangles = vertexCount
+        sourceTriangles = vertexCount * 2
         var i = 0
-        while (i < vertexCount && keptTriangles < MAX_RENDER_TRIANGLES) {
+        while (i < vertexCount && keptTriangles + 1 < MAX_RENDER_TRIANGLES) {
             val x = vPos[i * 3]; val y = vPos[i * 3 + 1]; val z = vPos[i * 3 + 2]
-            outPositions.add3(x, y + radius, z)
-            outPositions.add3(x - radius * 0.866f, y - radius * 0.5f, z)
-            outPositions.add3(x + radius * 0.866f, y - radius * 0.5f, z)
-            val nx = vNorm?.get(i * 3) ?: 0f
-            val ny = vNorm?.get(i * 3 + 1) ?: 0f
-            val nz = vNorm?.get(i * 3 + 2) ?: 1f
-            outNormals.add3(nx, ny, nz); outNormals.add3(nx, ny, nz); outNormals.add3(nx, ny, nz)
-            if (vCol != null) {
-                val r = vCol[i * 3]; val g = vCol[i * 3 + 1]; val b = vCol[i * 3 + 2]
-                outColors.add3(r, g, b); outColors.add3(r, g, b); outColors.add3(r, g, b)
+            if (x.isFinite() && y.isFinite() && z.isFinite()) {
+                val nx = vNorm?.get(i * 3) ?: 0f
+                val ny = vNorm?.get(i * 3 + 1) ?: 0f
+                val nz = vNorm?.get(i * 3 + 2) ?: 1f
+                // Plane 1 (XY)
+                outPositions.add3(x, y + radius, z)
+                outPositions.add3(x - radius * 0.866f, y - radius * 0.5f, z)
+                outPositions.add3(x + radius * 0.866f, y - radius * 0.5f, z)
+                outNormals.add3(nx, ny, nz); outNormals.add3(nx, ny, nz); outNormals.add3(nx, ny, nz)
+                // Plane 2 (YZ, orthogonal so point remains visible edge-on)
+                outPositions.add3(x, y + radius, z)
+                outPositions.add3(x, y - radius * 0.5f, z - radius * 0.866f)
+                outPositions.add3(x, y - radius * 0.5f, z + radius * 0.866f)
+                val nx2 = if (vNorm != null) nx else 1f
+                val ny2 = if (vNorm != null) ny else 0f
+                val nz2 = if (vNorm != null) nz else 0f
+                outNormals.add3(nx2, ny2, nz2); outNormals.add3(nx2, ny2, nz2); outNormals.add3(nx2, ny2, nz2)
+                if (vCol != null) {
+                    val r = vCol[i * 3]; val g = vCol[i * 3 + 1]; val b = vCol[i * 3 + 2]
+                    outColors.add3(r, g, b); outColors.add3(r, g, b); outColors.add3(r, g, b)
+                    outColors.add3(r, g, b); outColors.add3(r, g, b); outColors.add3(r, g, b)
+                }
+                keptTriangles += 2
             }
-            keptTriangles++
             i += stride
         }
     }

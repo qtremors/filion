@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
@@ -612,7 +614,10 @@ internal fun ModelViewerControlDrawer(
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (state.activeControl) {
@@ -622,6 +627,7 @@ internal fun ModelViewerControlDrawer(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(role = Role.Switch) {
+                                haptics.tap()
                                 onStateChange(state.copy(autoRotate = !state.autoRotate))
                             }
                             .padding(vertical = 2.dp),
@@ -652,6 +658,7 @@ internal fun ModelViewerControlDrawer(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(role = Role.Switch) {
+                                    haptics.tap()
                                     onStateChange(state.copy(playAnimation = !state.playAnimation))
                                 }
                                 .padding(vertical = 2.dp),
@@ -931,12 +938,12 @@ internal fun ModelViewerControlDrawer(
                     ViewerSlider(
                         value = state.lightBrightness,
                         onValueChange = { onStateChange(state.copy(lightBrightness = it)) },
-                        valueRange = 0.35f..2.5f
+                        valueRange = 0.35f..3.0f
                     )
                     val brightnessPresets = listOf(
                         stringResource(R.string.model_viewer_brightness_dim) to 0.65f,
                         stringResource(R.string.model_viewer_brightness_normal) to 1.0f,
-                        stringResource(R.string.model_viewer_brightness_bright) to 1.65f
+                        stringResource(R.string.model_viewer_brightness_bright) to 2.0f
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),

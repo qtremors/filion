@@ -377,6 +377,13 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AnimatedContent(
                         targetState = activeScreen,
+                        contentKey = { screen ->
+                            when (screen) {
+                                is ActiveScreen.Viewer -> "viewer"
+                                ActiveScreen.Canvas -> "canvas"
+                                is ActiveScreen.NavDestination -> screen.destination
+                            }
+                        },
                         transitionSpec = {
                             val depth: (ActiveScreen) -> Int = { s ->
                                 when (s) {

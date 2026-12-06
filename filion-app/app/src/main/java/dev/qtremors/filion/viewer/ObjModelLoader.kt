@@ -15,12 +15,19 @@ fun parseMtlStream(inputStream: InputStream): Map<String, FloatArray> {
     val materials = mutableMapOf<String, FloatArray>()
     var activeName: String? = null
 
+    var firstMtlLine = true
     while (true) {
         val raw = reader.readLine() ?: break
-        val line = raw.trim()
-        if (line.isEmpty() || line[0] == '#') continue
+        val cleaned = if (firstMtlLine) {
+            firstMtlLine = false
+            raw.removePrefix("\uFEFF")
+        } else {
+            raw
+        }
+        val line = cleaned.substringBefore('#').trim()
+        if (line.isEmpty()) continue
         when {
-            line.startsWith("newmtl ", ignoreCase = true) -> {
+            line.startsWith("newmtl ", ignoreCase = true) || line.startsWith("newmtl\t", ignoreCase = true) -> {
                 activeName = line.substring(7).trim().ifBlank { null }
             }
             line.startsWith("Kd ", ignoreCase = true) || line.startsWith("Kd\t", ignoreCase = true) -> {
@@ -90,10 +97,17 @@ fun parseObjStream(
     val faceVertIdx = IntArray(64)
     val faceNormIdx = IntArray(64)
 
+    var firstObjLine = true
     while (true) {
         val rawLine = reader.readLine() ?: break
-        val line = rawLine.trim()
-        if (line.isEmpty() || line[0] == '#') continue
+        val cleaned = if (firstObjLine) {
+            firstObjLine = false
+            rawLine.removePrefix("\uFEFF")
+        } else {
+            rawLine
+        }
+        val line = cleaned.substringBefore('#').trim()
+        if (line.isEmpty()) continue
 
         when {
             (line.startsWith("mtllib ", ignoreCase = true) || line.startsWith("mtllib\t", ignoreCase = true)) && baseDir != null -> {
@@ -105,7 +119,7 @@ fun parseObjStream(
                     }
                 }
             }
-            line.startsWith("usemtl ", ignoreCase = true) -> {
+            line.startsWith("usemtl ", ignoreCase = true) || line.startsWith("usemtl\t", ignoreCase = true) -> {
                 val matName = line.substring(7).trim()
                 activeMaterialColor = materials[matName]
                 if (activeMaterialColor != null) hasMaterialColors = true
@@ -130,10 +144,10 @@ fun parseObjStream(
                                 srgbToLinear(b * scale)
                             )
                         } else {
-                            vertColors.add3(0.75f, 0.78f, 0.84f)
+                            vertColors.add3(DEFAULT_MESH_COLOR_LINEAR_R, DEFAULT_MESH_COLOR_LINEAR_G, DEFAULT_MESH_COLOR_LINEAR_B)
                         }
                     } else {
-                        vertColors.add3(0.75f, 0.78f, 0.84f)
+                        vertColors.add3(DEFAULT_MESH_COLOR_LINEAR_R, DEFAULT_MESH_COLOR_LINEAR_G, DEFAULT_MESH_COLOR_LINEAR_B)
                     }
                 }
             }
@@ -225,9 +239,9 @@ fun parseObjStream(
                         outColors.add3(vertColors[i1 * 3], vertColors[i1 * 3 + 1], vertColors[i1 * 3 + 2])
                         outColors.add3(vertColors[i2 * 3], vertColors[i2 * 3 + 1], vertColors[i2 * 3 + 2])
                     } else {
-                        outColors.add3(0.74f, 0.78f, 0.84f)
-                        outColors.add3(0.74f, 0.78f, 0.84f)
-                        outColors.add3(0.74f, 0.78f, 0.84f)
+                        outColors.add3(DEFAULT_MESH_COLOR_LINEAR_R, DEFAULT_MESH_COLOR_LINEAR_G, DEFAULT_MESH_COLOR_LINEAR_B)
+                        outColors.add3(DEFAULT_MESH_COLOR_LINEAR_R, DEFAULT_MESH_COLOR_LINEAR_G, DEFAULT_MESH_COLOR_LINEAR_B)
+                        outColors.add3(DEFAULT_MESH_COLOR_LINEAR_R, DEFAULT_MESH_COLOR_LINEAR_G, DEFAULT_MESH_COLOR_LINEAR_B)
                     }
                     keptTriangles++
                 }
@@ -255,22 +269,4 @@ fun parseObjStream(
         ),
         targetUnits
     )
-}
-
-private fun splitWhitespace(line: String): List<String> {
-    val result = ArrayList<String>(8)
-    var start = -1
-    for (i in line.indices) {
-        val ws = line[i] <= ' '
-        if (!ws && start == -1) {
-            start = i
-        } else if (ws && start != -1) {
-            result.add(line.substring(start, i))
-            start = -1
-        }
-    }
-    if (start != -1) {
-        result.add(line.substring(start))
-    }
-    return result
 }

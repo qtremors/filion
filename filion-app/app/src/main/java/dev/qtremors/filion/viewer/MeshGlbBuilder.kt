@@ -37,12 +37,13 @@ enum class StudioLightPreset(
     val fillR: Float,
     val fillG: Float,
     val fillB: Float,
-    val fillRatio: Float
+    val fillRatio: Float,
+    val iblRatio: Float
 ) {
-    Neutral(1.00f, 1.00f, 1.00f, 0.94f, 0.96f, 1.00f, 0.30f),
-    Warm(1.00f, 0.91f, 0.78f, 0.84f, 0.88f, 1.00f, 0.28f),
-    Cool(0.84f, 0.92f, 1.00f, 0.96f, 0.92f, 0.88f, 0.30f),
-    Dramatic(1.00f, 0.98f, 0.94f, 0.62f, 0.70f, 0.86f, 0.10f)
+    Neutral(1.00f, 1.00f, 1.00f, 0.94f, 0.96f, 1.00f, 0.48f, 1.00f),
+    Warm(1.00f, 0.92f, 0.80f, 0.86f, 0.90f, 1.00f, 0.45f, 0.95f),
+    Cool(0.86f, 0.94f, 1.00f, 0.96f, 0.93f, 0.90f, 0.48f, 1.00f),
+    Dramatic(1.00f, 0.98f, 0.94f, 0.68f, 0.76f, 0.90f, 0.16f, 0.55f)
 }
 
 enum class MeshMaterialPreset(
@@ -184,6 +185,60 @@ internal class FloatList(initialCapacity: Int = 256) {
     fun toFloatArray(): FloatArray = if (size == data.size) data else data.copyOf(size)
 }
 
+/**
+ * Lightweight primitive int list to avoid boxed ArrayList<Int> overhead on large meshes.
+ */
+internal class IntList(initialCapacity: Int = 256) {
+    private var data = IntArray(initialCapacity.coerceAtLeast(16))
+    var size: Int = 0
+        private set
+
+    fun add(value: Int) {
+        if (size >= data.size) {
+            data = data.copyOf(data.size * 2)
+        }
+        data[size++] = value
+    }
+
+    fun add3(a: Int, b: Int, c: Int) {
+        if (size + 3 > data.size) {
+            val next = maxOf(data.size * 2, size + 3)
+            data = data.copyOf(next)
+        }
+        data[size++] = a
+        data[size++] = b
+        data[size++] = c
+    }
+
+    fun isNotEmpty(): Boolean = size > 0
+
+    operator fun get(index: Int): Int = data[index]
+
+    fun toIntArray(): IntArray = if (size == data.size) data else data.copyOf(size)
+}
+
+internal fun splitWhitespace(line: String): List<String> {
+    val result = ArrayList<String>(8)
+    var start = -1
+    for (i in line.indices) {
+        val ws = line[i] <= ' '
+        if (!ws && start == -1) {
+            start = i
+        } else if (ws && start != -1) {
+            result.add(line.substring(start, i))
+            start = -1
+        }
+    }
+    if (start != -1) {
+        result.add(line.substring(start))
+    }
+    return result
+}
+
+internal val DEFAULT_MESH_COLOR_LINEAR_R: Float = srgbToLinear(0.74f)
+internal val DEFAULT_MESH_COLOR_LINEAR_G: Float = srgbToLinear(0.78f)
+internal val DEFAULT_MESH_COLOR_LINEAR_B: Float = srgbToLinear(0.84f)
+
 internal fun computeFaceNormal(
     v0x: Float, v0y: Float, v0z: Float,
     v1x: Float, v1y: Float, v1z: Float,
@@ -216,6 +271,63 @@ internal fun srgbToLinear(c: Float): Float {
 }
 
 internal fun normalizeMesh(raw: ParsedMesh, targetUnits: Float = 1.0f): ParsedMesh {
+    // Strip any triangles with non-finite (NaN / Infinity) coordinates so bounds & glTF accessors stay valid
+    var cleanPositions = raw.positions
+    var cleanNormals = raw.normals
+    var cleanColors = raw.colors
+    var cleanTriCount = raw.triangleCount
+    var hasNonFinite = false
+    for (k in 0 until minOf(cleanPositions.size, cleanTriCount * 9)) {
+        if (!cleanPositions[k].isFinite()) {
+            hasNonFinite = true
+            break
+        }
+    }
+    if (hasNonFinite) {
+        val keptPos = FloatArray(cleanTriCount * 9)
+        val keptNorm = FloatArray(cleanTriCount * 9)
+        val hasCol = raw.hasVertexColors
+        val keptCol = if (hasCol) FloatArray(cleanTriCount * 9) else null
+        var dstTri = 0
+        for (tri in 0 until cleanTriCount) {
+            val base = tri * 9
+            if (base + 8 >= cleanPositions.size) break
+            var finite = true
+            for (o in 0 until 9) {
+                if (!cleanPositions[base + o].isFinite()) {
+                    finite = false
+                    break
+                }
+            }
+            if (!finite) continue
+            val dst = dstTri * 9
+            System.arraycopy(cleanPositions, base, keptPos, dst, 9)
+            if (base + 8 < cleanNormals.size) {
+                System.arraycopy(cleanNormals, base, keptNorm, dst, 9)
+            }
+            if (keptCol != null && cleanColors != null && base + 8 < cleanColors.size) {
+                System.arraycopy(cleanColors, base, keptCol, dst, 9)
+            }
+            dstTri++
+        }
+        require(dstTri > 0) { "Model contains no finite triangle vertices" }
+        cleanPositions = keptPos.copyOf(dstTri * 9)
+        cleanNormals = keptNorm.copyOf(dstTri * 9)
+        cleanColors = keptCol?.copyOf(dstTri * 9)
+        cleanTriCount = dstTri
+    }
+
+    // Sanitize any non-finite normals to unit +Y
+    var nIdx = 0
+    while (nIdx + 2 < cleanNormals.size) {
+        if (!cleanNormals[nIdx].isFinite() || !cleanNormals[nIdx + 1].isFinite() || !cleanNormals[nIdx + 2].isFinite()) {
+            cleanNormals[nIdx] = 0f
+            cleanNormals[nIdx + 1] = 1f
+            cleanNormals[nIdx + 2] = 0f
+        }
+        nIdx += 3
+    }
+
     var minX = Float.POSITIVE_INFINITY
     var minY = Float.POSITIVE_INFINITY
     var minZ = Float.POSITIVE_INFINITY
@@ -223,7 +335,7 @@ internal fun normalizeMesh(raw: ParsedMesh, targetUnits: Float = 1.0f): ParsedMe
     var maxY = Float.NEGATIVE_INFINITY
     var maxZ = Float.NEGATIVE_INFINITY
 
-    val pos = raw.positions
+    val pos = cleanPositions
     var i = 0
     while (i + 2 < pos.size) {
         val x = pos[i]
@@ -303,13 +415,17 @@ internal fun normalizeMesh(raw: ParsedMesh, targetUnits: Float = 1.0f): ParsedMe
     }
 
     return raw.copy(
+        positions = cleanPositions,
+        normals = cleanNormals,
+        colors = cleanColors,
+        triangleCount = cleanTriCount,
         minBounds = floatArrayOf(normMinX, normMinY, normMinZ),
         maxBounds = floatArrayOf(normMaxX, normMaxY, normMaxZ),
         rawSizeX = rawSizeX,
         rawSizeY = rawSizeY,
         rawSizeZ = rawSizeZ,
-        surfaceAreaSqUnits = totalArea.toFloat(),
-        volumeCubicUnits = volume
+        surfaceAreaSqUnits = totalArea.toFloat().takeIf { it.isFinite() } ?: 0f,
+        volumeCubicUnits = volume.takeIf { it.isFinite() } ?: 0f
     )
 }
 
@@ -339,9 +455,9 @@ private fun buildSolidGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset):
     val minB = mesh.minBounds
     val maxB = mesh.maxBounds
 
-    val baseR = if (hasColors) 1.0f else material.r
-    val baseG = if (hasColors) 1.0f else material.g
-    val baseB = if (hasColors) 1.0f else material.b
+    val baseR = if (hasColors) 1.0f else srgbToLinear(material.r)
+    val baseG = if (hasColors) 1.0f else srgbToLinear(material.g)
+    val baseB = if (hasColors) 1.0f else srgbToLinear(material.b)
     val metallic = if (hasColors) 0.06f else material.metallic
     val roughness = if (hasColors) 0.58f else material.roughness
 
@@ -384,7 +500,7 @@ private fun buildSolidGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset):
     }
 }
 
-private fun extractWireEdgePositions(mesh: ParsedMesh, inflateScale: Float = 1.0f): FloatArray {
+private fun extractWireEdgePositions(mesh: ParsedMesh, normalOffset: Float = 0f): FloatArray {
     val triCount = mesh.triangleCount
     val stride = if (triCount > MAX_WIREFRAME_TRIANGLES) {
         (triCount + MAX_WIREFRAME_TRIANGLES - 1) / MAX_WIREFRAME_TRIANGLES
@@ -393,13 +509,21 @@ private fun extractWireEdgePositions(mesh: ParsedMesh, inflateScale: Float = 1.0
     // 3 edges per triangle * 2 vertices per edge * 3 floats = 18 floats per triangle
     val lines = FloatArray(keptTris * 18)
     val pos = mesh.positions
+    val norm = mesh.normals
+    val useOffset = normalOffset != 0f && norm.size >= pos.size
     var dst = 0
     var t = 0
     while (t < triCount && dst + 18 <= lines.size) {
         val b = t * 9
-        val x0 = pos[b] * inflateScale; val y0 = pos[b + 1] * inflateScale; val z0 = pos[b + 2] * inflateScale
-        val x1 = pos[b + 3] * inflateScale; val y1 = pos[b + 4] * inflateScale; val z1 = pos[b + 5] * inflateScale
-        val x2 = pos[b + 6] * inflateScale; val y2 = pos[b + 7] * inflateScale; val z2 = pos[b + 8] * inflateScale
+        val x0 = if (useOffset) pos[b] + norm[b] * normalOffset else pos[b]
+        val y0 = if (useOffset) pos[b + 1] + norm[b + 1] * normalOffset else pos[b + 1]
+        val z0 = if (useOffset) pos[b + 2] + norm[b + 2] * normalOffset else pos[b + 2]
+        val x1 = if (useOffset) pos[b + 3] + norm[b + 3] * normalOffset else pos[b + 3]
+        val y1 = if (useOffset) pos[b + 4] + norm[b + 4] * normalOffset else pos[b + 4]
+        val z1 = if (useOffset) pos[b + 5] + norm[b + 5] * normalOffset else pos[b + 5]
+        val x2 = if (useOffset) pos[b + 6] + norm[b + 6] * normalOffset else pos[b + 6]
+        val y2 = if (useOffset) pos[b + 7] + norm[b + 7] * normalOffset else pos[b + 7]
+        val z2 = if (useOffset) pos[b + 8] + norm[b + 8] * normalOffset else pos[b + 8]
         // Edge 0-1
         lines[dst++] = x0; lines[dst++] = y0; lines[dst++] = z0
         lines[dst++] = x1; lines[dst++] = y1; lines[dst++] = z1
@@ -414,18 +538,46 @@ private fun extractWireEdgePositions(mesh: ParsedMesh, inflateScale: Float = 1.0
     return if (dst == lines.size) lines else lines.copyOf(dst)
 }
 
+private fun computeBounds(positions: FloatArray): Pair<FloatArray, FloatArray> {
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var minZ = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    var maxZ = Float.NEGATIVE_INFINITY
+    var i = 0
+    while (i + 2 < positions.size) {
+        val x = positions[i]
+        val y = positions[i + 1]
+        val z = positions[i + 2]
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (z < minZ) minZ = z
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+        if (z > maxZ) maxZ = z
+        i += 3
+    }
+    if (!minX.isFinite()) {
+        return floatArrayOf(0f, 0f, 0f) to floatArrayOf(0f, 0f, 0f)
+    }
+    return floatArrayOf(minX, minY, minZ) to floatArrayOf(maxX, maxY, maxZ)
+}
+
 private fun buildWireframeGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset): ByteBuffer {
-    val linePos = extractWireEdgePositions(mesh, inflateScale = 1.0f)
+    val linePos = extractWireEdgePositions(mesh, normalOffset = 0f)
     val lineVertCount = linePos.size / 3
     val posBytes = linePos.size * 4
-    val minB = mesh.minBounds
-    val maxB = mesh.maxBounds
+    val (minB, maxB) = computeBounds(linePos)
+    val linR = srgbToLinear(material.r)
+    val linG = srgbToLinear(material.g)
+    val linB = srgbToLinear(material.b)
 
     val json = String.format(
         Locale.US,
         """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[%.3f,%.3f,%.3f,1.0],"metallicFactor":0.0,"roughnessFactor":1.0},"emissiveFactor":[%.3f,%.3f,%.3f]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"mode":1,"material":0}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]}]}""",
-        material.r, material.g, material.b,
-        material.r * 0.65f, material.g * 0.65f, material.b * 0.65f,
+        linR, linG, linB,
+        linR * 0.65f, linG * 0.65f, linB * 0.65f,
         posBytes,
         posBytes,
         lineVertCount,
@@ -441,7 +593,7 @@ private fun buildWireframeGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPres
 private fun buildSolidWithWireGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset): ByteBuffer {
     val vertexCount = mesh.triangleCount * 3
     val hasColors = mesh.hasVertexColors
-    val linePos = extractWireEdgePositions(mesh, inflateScale = 1.002f)
+    val linePos = extractWireEdgePositions(mesh, normalOffset = 0.0015f)
     val lineVertCount = linePos.size / 3
 
     val posBytes = vertexCount * 3 * 4
@@ -452,15 +604,16 @@ private fun buildSolidWithWireGlbBuffer(mesh: ParsedMesh, material: MeshMaterial
 
     val minB = mesh.minBounds
     val maxB = mesh.maxBounds
-    val baseR = if (hasColors) 1.0f else material.r
-    val baseG = if (hasColors) 1.0f else material.g
-    val baseB = if (hasColors) 1.0f else material.b
+    val baseR = if (hasColors) 1.0f else srgbToLinear(material.r)
+    val baseG = if (hasColors) 1.0f else srgbToLinear(material.g)
+    val baseB = if (hasColors) 1.0f else srgbToLinear(material.b)
     val metallic = if (hasColors) 0.06f else material.metallic
     val roughness = if (hasColors) 0.58f else material.roughness
 
     val wireOffset = posBytes + normBytes + colorBytes
-    val wireMinX = minB[0] * 1.002f; val wireMinY = minB[1] * 1.002f; val wireMinZ = minB[2] * 1.002f
-    val wireMaxX = maxB[0] * 1.002f; val wireMaxY = maxB[1] * 1.002f; val wireMaxZ = maxB[2] * 1.002f
+    val (wireMin, wireMax) = computeBounds(linePos)
+    val wireMinX = wireMin[0]; val wireMinY = wireMin[1]; val wireMinZ = wireMin[2]
+    val wireMaxX = wireMax[0]; val wireMaxY = wireMax[1]; val wireMaxZ = wireMax[2]
 
     val json = if (hasColors) {
         String.format(
@@ -516,7 +669,9 @@ fun buildGroundGridGlbBuffer(
     val positions = FloatList((divisions + 1) * 12)
     val colors = FloatList((divisions + 1) * 12)
 
-    val gridTint = if (isDarkBackdrop) 0.34f else 0.56f
+    val gridTint = srgbToLinear(if (isDarkBackdrop) 0.38f else 0.52f)
+    val xAxisR = srgbToLinear(0.86f); val xAxisG = srgbToLinear(0.24f); val xAxisB = srgbToLinear(0.24f)
+    val zAxisR = srgbToLinear(0.24f); val zAxisG = srgbToLinear(0.52f); val zAxisB = srgbToLinear(0.92f)
     val halfDiv = divisions / 2
 
     for (i in 0..divisions) {
@@ -527,9 +682,9 @@ fun buildGroundGridGlbBuffer(
         positions.add3(-half, yOffset, coord)
         positions.add3(half, yOffset, coord)
         if (isCenter) {
-            // X-axis highlight (coral red)
-            colors.add3(0.85f, 0.24f, 0.24f)
-            colors.add3(0.85f, 0.24f, 0.24f)
+            // X-axis highlight (coral red, linear RGB)
+            colors.add3(xAxisR, xAxisG, xAxisB)
+            colors.add3(xAxisR, xAxisG, xAxisB)
         } else {
             colors.add3(gridTint, gridTint, gridTint)
             colors.add3(gridTint, gridTint, gridTint)
@@ -539,9 +694,9 @@ fun buildGroundGridGlbBuffer(
         positions.add3(coord, yOffset, -half)
         positions.add3(coord, yOffset, half)
         if (isCenter) {
-            // Z-axis highlight (cobalt blue)
-            colors.add3(0.24f, 0.52f, 0.92f)
-            colors.add3(0.24f, 0.52f, 0.92f)
+            // Z-axis highlight (cobalt blue, linear RGB)
+            colors.add3(zAxisR, zAxisG, zAxisB)
+            colors.add3(zAxisR, zAxisG, zAxisB)
         } else {
             colors.add3(gridTint, gridTint, gridTint)
             colors.add3(gridTint, gridTint, gridTint)
@@ -630,9 +785,9 @@ internal class VertexGridClusterer(
     private var cellCount = 0
 
     private var vertCap = 16_384
-    private var sumX = FloatArray(vertCap)
-    private var sumY = FloatArray(vertCap)
-    private var sumZ = FloatArray(vertCap)
+    private var sumX = DoubleArray(vertCap)
+    private var sumY = DoubleArray(vertCap)
+    private var sumZ = DoubleArray(vertCap)
     private var vCounts = IntArray(vertCap)
     private var normX = FloatArray(vertCap)
     private var normY = FloatArray(vertCap)
@@ -672,9 +827,9 @@ internal class VertexGridClusterer(
             val existing = cellKeys[slot]
             if (existing == key) {
                 val idx = cellValues[slot]
-                sumX[idx] += x
-                sumY[idx] += y
-                sumZ[idx] += z
+                sumX[idx] += (x - minX).toDouble()
+                sumY[idx] += (y - minY).toDouble()
+                sumZ[idx] += (z - minZ).toDouble()
                 vCounts[idx]++
                 return idx
             }
@@ -693,9 +848,9 @@ internal class VertexGridClusterer(
                 }
                 cellKeys[slot] = key
                 cellValues[slot] = idx
-                sumX[idx] = x
-                sumY[idx] = y
-                sumZ[idx] = z
+                sumX[idx] = (x - minX).toDouble()
+                sumY[idx] = (y - minY).toDouble()
+                sumZ[idx] = (z - minZ).toDouble()
                 vCounts[idx] = 1
                 return idx
             }
@@ -774,6 +929,11 @@ internal class VertexGridClusterer(
         v1x: Float, v1y: Float, v1z: Float,
         v2x: Float, v2y: Float, v2z: Float
     ) {
+        if (keptTriangles >= maxOutputTriangles) return
+        if (!v0x.isFinite() || !v0y.isFinite() || !v0z.isFinite() ||
+            !v1x.isFinite() || !v1y.isFinite() || !v1z.isFinite() ||
+            !v2x.isFinite() || !v2y.isFinite() || !v2z.isFinite()
+        ) return
         val k0 = cellKey(v0x, v0y, v0z)
         val k1 = cellKey(v1x, v1y, v1z)
         val k2 = cellKey(v2x, v2y, v2z)
@@ -781,7 +941,6 @@ internal class VertexGridClusterer(
         val i1 = getOrCreateCluster(k1, v1x, v1y, v1z)
         val i2 = getOrCreateCluster(k2, v2x, v2y, v2z)
         if (i0 == i1 || i1 == i2 || i0 == i2) return
-        if (keptTriangles >= maxOutputTriangles) return
         if (!addUniqueTriKey(i0, i1, i2)) return
 
         if (keptTriangles >= triCap) {
@@ -801,10 +960,10 @@ internal class VertexGridClusterer(
         val avgY = FloatArray(cellCount)
         val avgZ = FloatArray(cellCount)
         for (i in 0 until cellCount) {
-            val inv = 1f / vCounts[i].coerceAtLeast(1)
-            avgX[i] = sumX[i] * inv
-            avgY[i] = sumY[i] * inv
-            avgZ[i] = sumZ[i] * inv
+            val inv = 1.0 / vCounts[i].coerceAtLeast(1)
+            avgX[i] = (minX.toDouble() + sumX[i] * inv).toFloat()
+            avgY[i] = (minY.toDouble() + sumY[i] * inv).toFloat()
+            avgZ[i] = (minZ.toDouble() + sumZ[i] * inv).toFloat()
         }
 
         for (t in 0 until keptTriangles) {

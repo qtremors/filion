@@ -77,11 +77,15 @@ private fun parseStlInternal(
 
     val isBinary = if (headerRead == BINARY_STL_HEADER_BYTES) {
         val triCount = ByteBuffer.wrap(header, 80, 4).order(ByteOrder.LITTLE_ENDIAN).int
-        val headerPrefix = String(header, 0, 5, Charsets.US_ASCII)
         val matchesKnownSize = knownByteSize != null &&
             triCount > 0 &&
             BINARY_STL_HEADER_BYTES.toLong() + triCount.toLong() * BINARY_STL_TRIANGLE_BYTES.toLong() == knownByteSize
-        val looksAscii = headerPrefix.equals("solid", ignoreCase = true) && !matchesKnownSize && looksLikeAsciiHeader(header)
+        val headerText = String(header, 0, BINARY_STL_HEADER_BYTES, Charsets.UTF_8)
+            .removePrefix("\uFEFF")
+            .trimStart()
+        val looksAscii = headerText.startsWith("solid", ignoreCase = true) &&
+            !matchesKnownSize &&
+            looksLikeAsciiHeader(header)
         triCount > 0 && (matchesKnownSize || !looksAscii)
     } else {
         false
@@ -299,20 +303,27 @@ private fun parseAsciiStlStream(stream: InputStream): ParsedMesh {
     var vertIdx = 0
     var triangleCount = 0
 
-    val wsRegex = Regex("\\s+")
+    var firstLine = true
     while (true) {
         val rawLine = reader.readLine() ?: break
-        val line = rawLine.trim()
-        if (line.startsWith("facet normal", ignoreCase = true)) {
-            val parts = line.split(wsRegex)
-            if (parts.size >= 5) {
-                currentNormalX = parts[2].toFloatOrNull() ?: 0f
-                currentNormalY = parts[3].toFloatOrNull() ?: 0f
-                currentNormalZ = parts[4].toFloatOrNull() ?: 0f
-            }
+        val line = (if (firstLine) {
+            firstLine = false
+            rawLine.removePrefix("\uFEFF")
+        } else {
+            rawLine
+        }).trim()
+        if (line.isEmpty()) continue
+        val parts = splitWhitespace(line)
+        if (parts.isEmpty()) continue
+        val kw = parts[0]
+        if (kw.equals("facet", ignoreCase = true) && parts.size >= 5 && parts[1].equals("normal", ignoreCase = true)) {
+            currentNormalX = parts[2].toFloatOrNull() ?: 0f
+            currentNormalY = parts[3].toFloatOrNull() ?: 0f
+            currentNormalZ = parts[4].toFloatOrNull() ?: 0f
             vertIdx = 0
-        } else if (line.startsWith("vertex", ignoreCase = true)) {
-            val parts = line.split(wsRegex)
+        } else if (kw.equals("endloop", ignoreCase = true) || kw.equals("endfacet", ignoreCase = true)) {
+            vertIdx = 0
+        } else if (kw.equals("vertex", ignoreCase = true)) {
             if (parts.size >= 4 && vertIdx < 3) {
                 triVerts[vertIdx * 3] = parts[1].toFloatOrNull() ?: 0f
                 triVerts[vertIdx * 3 + 1] = parts[2].toFloatOrNull() ?: 0f
