@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
@@ -81,6 +82,7 @@ fun CanvasBackgroundPanel(
     onPickUnderlayImage: () -> Unit,
     onRemoveUnderlayImage: () -> Unit,
     onUnderlayAlphaChange: (Float) -> Unit = {},
+    onUnderlayAlphaChangeFinished: (() -> Unit)? = null,
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -195,7 +197,7 @@ fun CanvasBackgroundPanel(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = if (option.color == Color.Black || option.color == Color(0xFF1E293B)) Color.White else Color.Black,
+                                        tint = if (dotColor.luminance() < 0.5f) Color.White else Color.Black,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -275,6 +277,7 @@ fun CanvasBackgroundPanel(
                         FilionSlider(
                             value = underlayImage.alpha.coerceIn(0.1f, 1f),
                             onValueChange = onUnderlayAlphaChange,
+                            onValueChangeFinished = onUnderlayAlphaChangeFinished,
                             valueRange = 0.1f..1f,
                             modifier = Modifier.fillMaxWidth()
                         )

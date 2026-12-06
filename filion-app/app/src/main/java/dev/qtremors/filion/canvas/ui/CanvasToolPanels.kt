@@ -84,13 +84,15 @@ private fun CanvasSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null
 ) {
     FilionSlider(
         value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
-        modifier = modifier
+        modifier = modifier,
+        onValueChangeFinished = onValueChangeFinished
     )
 }
 
@@ -627,7 +629,8 @@ fun CanvasTextOptionsPanel(
     onDelete: () -> Unit,
     onEdit: () -> Unit,
     visible: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFontSizeChangeFinished: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -709,6 +712,7 @@ fun CanvasTextOptionsPanel(
                 CanvasSlider(
                     value = selectedItem.fontSizeSp,
                     onValueChange = onFontSizeChange,
+                    onValueChangeFinished = onFontSizeChangeFinished,
                     valueRange = 12f..72f,
                     modifier = Modifier.fillMaxWidth()
                 )

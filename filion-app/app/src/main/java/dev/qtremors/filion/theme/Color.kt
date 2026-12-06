@@ -68,12 +68,12 @@ val DarkColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF222226),
     onSurfaceVariant = Slate400,
     surfaceContainerLowest = Color(0xFF0C0C0E),
-    surfaceContainerLow = Color(0xFF141418),
-    surfaceContainer = Color(0xFF121216),
-    surfaceContainerHigh = Color(0xFF222228),
-    surfaceContainerHighest = Color(0xFF2C2C34),
-    surfaceBright = Color(0xFF1D1D23),
-    outline = Slate500,
+    surfaceContainerLow = Color(0xFF16161B),
+    surfaceContainer = Color(0xFF1B1B21),
+    surfaceContainerHigh = Color(0xFF24242B),
+    surfaceContainerHighest = Color(0xFF2E2E36),
+    surfaceBright = Color(0xFF1E1E25),
+    outline = Slate400,
     outlineVariant = Slate700
 )
 
@@ -98,13 +98,13 @@ val OledColorScheme = darkColorScheme(
     onBackground = Color.White,
     onSurfaceVariant = Color(0xFFC7C7C7),
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color.Black,
-    surfaceContainer = Color.Black,
-    surfaceContainerHigh = Color(0xFF1A1A1A),
-    surfaceContainerHighest = Color(0xFF262626),
-    surfaceBright = Color(0xFF141414),
-    outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0xFF454545)
+    surfaceContainerLow = Color(0xFF08080A),
+    surfaceContainer = Color(0xFF0F0F12),
+    surfaceContainerHigh = Color(0xFF1A1A1E),
+    surfaceContainerHighest = Color(0xFF26262C),
+    surfaceBright = Color(0xFF141418),
+    outline = Color(0xFF9A9AA0),
+    outlineVariant = Color(0xFF45454B)
 )
 
 data class SemanticColors(

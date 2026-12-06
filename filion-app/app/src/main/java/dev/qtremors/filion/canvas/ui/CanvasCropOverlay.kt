@@ -50,12 +50,14 @@ import dev.qtremors.filion.ui.filionConnectedGroupItemShape
 import dev.qtremors.filion.ui.filionConnectedShapes
 import dev.qtremors.filion.ui.filionConnectedToggleColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,12 +82,29 @@ import dev.qtremors.filion.canvas.model.CanvasStroke
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.ui.showFilionToast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+
+private enum class CropDragTarget {
+    NONE,
+    MOVE,
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    LEFT,
+    RIGHT,
+    TOP,
+    BOTTOM
+}
 
 enum class AspectRatioPreset(val ratio: Float?) {
     FREE(null),
@@ -122,6 +141,7 @@ fun CanvasCropOverlay(
 
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
+    var isExporting by remember { mutableStateOf(false) }
     var selectedPreset by remember { mutableStateOf(AspectRatioPreset.FREE) }
     var selectedBgOption by remember { mutableStateOf(ExportBackgroundOption.ORIGINAL) }
 
@@ -130,6 +150,16 @@ fun CanvasCropOverlay(
     var cropTop by remember { mutableFloatStateOf(0.05f) }
     var cropRight by remember { mutableFloatStateOf(0.95f) }
     var cropBottom by remember { mutableFloatStateOf(0.95f) }
+
+    // Recycle superseded or dismissed preview bitmaps cleanly once Compose stops reading them
+    DisposableEffect(fullBitmap) {
+        val current = fullBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
 
     // Render bitmap on launch and when background option changes
     LaunchedEffect(selectedBgOption) {
@@ -166,9 +196,23 @@ fun CanvasCropOverlay(
     fun applyPreset(preset: AspectRatioPreset) {
         selectedPreset = preset
         val ratio = preset.ratio ?: return
-        val currentW = cropRight - cropLeft
-        val targetH = (currentW / ratio).coerceIn(0.1f, 0.9f)
+        val bmp = fullBitmap
+        val bmpAspect = if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else (1600f / 2400f)
+        // Convert target pixel aspect ratio (W/H) into normalized [0..1] width/height ratio
+        val normRatio = ratio / bmpAspect
+        val centerX = (cropLeft + cropRight) / 2f
         val centerY = (cropTop + cropBottom) / 2f
+        var targetW = (cropRight - cropLeft).coerceIn(0.15f, 0.92f)
+        var targetH = targetW / normRatio
+        if (targetH > 0.92f) {
+            targetH = 0.92f
+            targetW = (targetH * normRatio).coerceIn(0.1f, 0.92f)
+        } else if (targetH < 0.1f) {
+            targetH = 0.1f
+            targetW = (targetH * normRatio).coerceIn(0.1f, 0.92f)
+        }
+        cropLeft = (centerX - targetW / 2f).coerceIn(0f, 1f - targetW)
+        cropRight = cropLeft + targetW
         cropTop = (centerY - targetH / 2f).coerceIn(0f, 1f - targetH)
         cropBottom = cropTop + targetH
     }
@@ -181,13 +225,13 @@ fun CanvasCropOverlay(
         cropBottom = 0.95f
     }
 
-    fun buildCroppedBitmap(bmp: Bitmap): Bitmap {
+    suspend fun buildCroppedBitmap(bmp: Bitmap): Bitmap = withContext(Dispatchers.Default) {
         val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
         val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
         val pxRight = (cropRight * bmp.width).roundToInt().coerceIn(pxLeft + 1, bmp.width)
         val pxBottom = (cropBottom * bmp.height).roundToInt().coerceIn(pxTop + 1, bmp.height)
         val cropRect = Rect(pxLeft, pxTop, pxRight, pxBottom)
-        return Bitmap.createBitmap(
+        Bitmap.createBitmap(
             bmp,
             cropRect.left,
             cropRect.top,
@@ -200,16 +244,24 @@ fun CanvasCropOverlay(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { targetUri ->
         val bmp = fullBitmap ?: return@rememberLauncherForActivityResult
-        if (targetUri == null) return@rememberLauncherForActivityResult
+        if (targetUri == null || bmp.isRecycled) return@rememberLauncherForActivityResult
         scope.launch {
-            val cropped = buildCroppedBitmap(bmp)
-            val result = CanvasExportHelper.exportBitmapToPdf(context, cropped, targetUri)
-            if (cropped !== bmp) cropped.recycle()
-            if (result.isSuccess) {
-                context.showFilionToast(resources.getString(R.string.canvas_pdf_saved))
-                onDismiss()
-            } else {
-                context.showFilionToast(resources.getString(R.string.canvas_pdf_failed))
+            isExporting = true
+            try {
+                val cropped = buildCroppedBitmap(bmp)
+                val result = try {
+                    CanvasExportHelper.exportBitmapToPdf(context, cropped, targetUri)
+                } finally {
+                    if (cropped !== bmp) cropped.recycle()
+                }
+                if (result.isSuccess) {
+                    context.showFilionToast(resources.getString(R.string.canvas_pdf_saved))
+                    onDismiss()
+                } else {
+                    context.showFilionToast(resources.getString(R.string.canvas_pdf_failed))
+                }
+            } finally {
+                isExporting = false
             }
         }
     }
@@ -386,27 +438,175 @@ fun CanvasCropOverlay(
                             modifier = Modifier.size(displayWidthDp, displayHeightDp)
                         )
 
-                        // Crop Mask & Borders Canvas
+                        // Crop Mask & Borders Canvas with corner/edge resize handles and inside-box drag
+                        val latestPreset by rememberUpdatedState(selectedPreset)
+                        val minNorm = 0.10f
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(displayWidth, displayHeight, imageOffsetX, imageOffsetY) {
-                                    detectDragGestures { change, dragAmount ->
+                                .pointerInput(displayWidth, displayHeight, imageOffsetX, imageOffsetY, bmpRatio) {
+                                    val cornerSlopPx = 28.dp.toPx()
+                                    val edgeSlopPx = 20.dp.toPx()
+                                    var activeTarget = CropDragTarget.NONE
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            val pL = imageOffsetX + cropLeft * displayWidth
+                                            val pT = imageOffsetY + cropTop * displayHeight
+                                            val pR = imageOffsetX + cropRight * displayWidth
+                                            val pB = imageOffsetY + cropBottom * displayHeight
+                                            activeTarget = when {
+                                                hypot(start.x - pL, start.y - pT) <= cornerSlopPx -> CropDragTarget.TOP_LEFT
+                                                hypot(start.x - pR, start.y - pT) <= cornerSlopPx -> CropDragTarget.TOP_RIGHT
+                                                hypot(start.x - pL, start.y - pB) <= cornerSlopPx -> CropDragTarget.BOTTOM_LEFT
+                                                hypot(start.x - pR, start.y - pB) <= cornerSlopPx -> CropDragTarget.BOTTOM_RIGHT
+                                                abs(start.x - pL) <= edgeSlopPx && start.y in pT..pB -> CropDragTarget.LEFT
+                                                abs(start.x - pR) <= edgeSlopPx && start.y in pT..pB -> CropDragTarget.RIGHT
+                                                abs(start.y - pT) <= edgeSlopPx && start.x in pL..pR -> CropDragTarget.TOP
+                                                abs(start.y - pB) <= edgeSlopPx && start.x in pL..pR -> CropDragTarget.BOTTOM
+                                                else -> CropDragTarget.MOVE
+                                            }
+                                        },
+                                        onDragEnd = { activeTarget = CropDragTarget.NONE },
+                                        onDragCancel = { activeTarget = CropDragTarget.NONE }
+                                    ) { change, dragAmount ->
                                         change.consume()
-                                        val deltaNormX = dragAmount.x / displayWidth
-                                        val deltaNormY = dragAmount.y / displayHeight
+                                        val dx = dragAmount.x / displayWidth
+                                        val dy = dragAmount.y / displayHeight
+                                        val lockedRatio = latestPreset.ratio?.let { it / bmpRatio }
 
-                                        // Move entire crop box
-                                        val boxW = cropRight - cropLeft
-                                        val boxH = cropBottom - cropTop
-
-                                        val newLeft = (cropLeft + deltaNormX).coerceIn(0f, 1f - boxW)
-                                        val newTop = (cropTop + deltaNormY).coerceIn(0f, 1f - boxH)
-
-                                        cropLeft = newLeft
-                                        cropRight = newLeft + boxW
-                                        cropTop = newTop
-                                        cropBottom = newTop + boxH
+                                        when (activeTarget) {
+                                            CropDragTarget.MOVE -> {
+                                                val boxW = cropRight - cropLeft
+                                                val boxH = cropBottom - cropTop
+                                                val newLeft = (cropLeft + dx).coerceIn(0f, 1f - boxW)
+                                                val newTop = (cropTop + dy).coerceIn(0f, 1f - boxH)
+                                                cropLeft = newLeft
+                                                cropRight = newLeft + boxW
+                                                cropTop = newTop
+                                                cropBottom = newTop + boxH
+                                            }
+                                            CropDragTarget.LEFT -> {
+                                                val nl = (cropLeft + dx).coerceIn(0f, cropRight - minNorm)
+                                                if (lockedRatio != null) {
+                                                    val newW = cropRight - nl
+                                                    val newH = newW / lockedRatio
+                                                    val cy = (cropTop + cropBottom) / 2f
+                                                    if (newH in minNorm..1f) {
+                                                        cropLeft = nl
+                                                        cropTop = (cy - newH / 2f).coerceIn(0f, 1f - newH)
+                                                        cropBottom = cropTop + newH
+                                                    }
+                                                } else {
+                                                    cropLeft = nl
+                                                }
+                                            }
+                                            CropDragTarget.RIGHT -> {
+                                                val nr = (cropRight + dx).coerceIn(cropLeft + minNorm, 1f)
+                                                if (lockedRatio != null) {
+                                                    val newW = nr - cropLeft
+                                                    val newH = newW / lockedRatio
+                                                    val cy = (cropTop + cropBottom) / 2f
+                                                    if (newH in minNorm..1f) {
+                                                        cropRight = nr
+                                                        cropTop = (cy - newH / 2f).coerceIn(0f, 1f - newH)
+                                                        cropBottom = cropTop + newH
+                                                    }
+                                                } else {
+                                                    cropRight = nr
+                                                }
+                                            }
+                                            CropDragTarget.TOP -> {
+                                                val nt = (cropTop + dy).coerceIn(0f, cropBottom - minNorm)
+                                                if (lockedRatio != null) {
+                                                    val newH = cropBottom - nt
+                                                    val newW = newH * lockedRatio
+                                                    val cx = (cropLeft + cropRight) / 2f
+                                                    if (newW in minNorm..1f) {
+                                                        cropTop = nt
+                                                        cropLeft = (cx - newW / 2f).coerceIn(0f, 1f - newW)
+                                                        cropRight = cropLeft + newW
+                                                    }
+                                                } else {
+                                                    cropTop = nt
+                                                }
+                                            }
+                                            CropDragTarget.BOTTOM -> {
+                                                val nb = (cropBottom + dy).coerceIn(cropTop + minNorm, 1f)
+                                                if (lockedRatio != null) {
+                                                    val newH = nb - cropTop
+                                                    val newW = newH * lockedRatio
+                                                    val cx = (cropLeft + cropRight) / 2f
+                                                    if (newW in minNorm..1f) {
+                                                        cropBottom = nb
+                                                        cropLeft = (cx - newW / 2f).coerceIn(0f, 1f - newW)
+                                                        cropRight = cropLeft + newW
+                                                    }
+                                                } else {
+                                                    cropBottom = nb
+                                                }
+                                            }
+                                            CropDragTarget.TOP_LEFT -> {
+                                                val nl = (cropLeft + dx).coerceIn(0f, cropRight - minNorm)
+                                                if (lockedRatio != null) {
+                                                    val newW = cropRight - nl
+                                                    val newH = newW / lockedRatio
+                                                    val nt = cropBottom - newH
+                                                    if (nt >= 0f && newH >= minNorm) {
+                                                        cropLeft = nl
+                                                        cropTop = nt
+                                                    }
+                                                } else {
+                                                    cropLeft = nl
+                                                    cropTop = (cropTop + dy).coerceIn(0f, cropBottom - minNorm)
+                                                }
+                                            }
+                                            CropDragTarget.TOP_RIGHT -> {
+                                                val nr = (cropRight + dx).coerceIn(cropLeft + minNorm, 1f)
+                                                if (lockedRatio != null) {
+                                                    val newW = nr - cropLeft
+                                                    val newH = newW / lockedRatio
+                                                    val nt = cropBottom - newH
+                                                    if (nt >= 0f && newH >= minNorm) {
+                                                        cropRight = nr
+                                                        cropTop = nt
+                                                    }
+                                                } else {
+                                                    cropRight = nr
+                                                    cropTop = (cropTop + dy).coerceIn(0f, cropBottom - minNorm)
+                                                }
+                                            }
+                                            CropDragTarget.BOTTOM_LEFT -> {
+                                                val nl = (cropLeft + dx).coerceIn(0f, cropRight - minNorm)
+                                                if (lockedRatio != null) {
+                                                    val newW = cropRight - nl
+                                                    val newH = newW / lockedRatio
+                                                    val nb = cropTop + newH
+                                                    if (nb <= 1f && newH >= minNorm) {
+                                                        cropLeft = nl
+                                                        cropBottom = nb
+                                                    }
+                                                } else {
+                                                    cropLeft = nl
+                                                    cropBottom = (cropBottom + dy).coerceIn(cropTop + minNorm, 1f)
+                                                }
+                                            }
+                                            CropDragTarget.BOTTOM_RIGHT -> {
+                                                val nr = (cropRight + dx).coerceIn(cropLeft + minNorm, 1f)
+                                                if (lockedRatio != null) {
+                                                    val newW = nr - cropLeft
+                                                    val newH = newW / lockedRatio
+                                                    val nb = cropTop + newH
+                                                    if (nb <= 1f && newH >= minNorm) {
+                                                        cropRight = nr
+                                                        cropBottom = nb
+                                                    }
+                                                } else {
+                                                    cropRight = nr
+                                                    cropBottom = (cropBottom + dy).coerceIn(cropTop + minNorm, 1f)
+                                                }
+                                            }
+                                            CropDragTarget.NONE -> Unit
+                                        }
                                     }
                                 }
                         ) {
@@ -474,6 +674,7 @@ fun CanvasCropOverlay(
             }
 
             // Bottom Actions: Connected Save PNG + Save PDF group beside primary Share
+            val actionsEnabled = !isRendering && !isExporting && fullBitmap != null
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -487,18 +688,28 @@ fun CanvasCropOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalButton(
+                        enabled = actionsEnabled,
                         onClick = {
                             haptics.tap()
                             val bmp = fullBitmap ?: return@FilledTonalButton
+                            if (bmp.isRecycled) return@FilledTonalButton
                             scope.launch {
-                                val cropped = buildCroppedBitmap(bmp)
-                                val result = CanvasExportHelper.saveToGallery(context, cropped)
-                                if (cropped !== bmp) cropped.recycle()
-                                if (result.isSuccess) {
-                                    context.showFilionToast(resources.getString(R.string.canvas_save_success))
-                                    onDismiss()
-                                } else {
-                                    context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                isExporting = true
+                                try {
+                                    val cropped = buildCroppedBitmap(bmp)
+                                    val result = try {
+                                        CanvasExportHelper.saveToGallery(context, cropped)
+                                    } finally {
+                                        if (cropped !== bmp) cropped.recycle()
+                                    }
+                                    if (result.isSuccess) {
+                                        context.showFilionToast(resources.getString(R.string.canvas_save_success))
+                                        onDismiss()
+                                    } else {
+                                        context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                    }
+                                } finally {
+                                    isExporting = false
                                 }
                             }
                         },
@@ -516,6 +727,7 @@ fun CanvasCropOverlay(
                     }
 
                     FilledTonalButton(
+                        enabled = actionsEnabled,
                         onClick = {
                             haptics.tap()
                             val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
@@ -536,17 +748,27 @@ fun CanvasCropOverlay(
                 }
 
                 Button(
+                    enabled = actionsEnabled,
                     onClick = {
                         haptics.tap()
                         val bmp = fullBitmap ?: return@Button
+                        if (bmp.isRecycled) return@Button
                         scope.launch {
-                            val cropped = buildCroppedBitmap(bmp)
-                            val result = CanvasExportHelper.shareBitmap(context, cropped)
-                            if (cropped !== bmp) cropped.recycle()
-                            if (result.isSuccess) {
-                                onDismiss()
-                            } else {
-                                context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                            isExporting = true
+                            try {
+                                val cropped = buildCroppedBitmap(bmp)
+                                val result = try {
+                                    CanvasExportHelper.shareBitmap(context, cropped)
+                                } finally {
+                                    if (cropped !== bmp) cropped.recycle()
+                                }
+                                if (result.isSuccess) {
+                                    onDismiss()
+                                } else {
+                                    context.showFilionToast(resources.getString(R.string.canvas_save_failed, result.exceptionOrNull()?.message ?: ""))
+                                }
+                            } finally {
+                                isExporting = false
                             }
                         }
                     },

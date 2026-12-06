@@ -264,7 +264,8 @@ fun HomeScreen(
     var showClearRecentsConfirm by remember { mutableStateOf(false) }
     var showOverviewSheet by remember { mutableStateOf(false) }
     var collectionsSheetTargets by remember { mutableStateOf<Set<String>?>(null) }
-    var selectedModelKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedModelKeyList by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val selectedModelKeys = remember(selectedModelKeyList) { selectedModelKeyList.toSet() }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     val isSelectionMode = selectedModelKeys.isNotEmpty()
 
@@ -291,6 +292,23 @@ fun HomeScreen(
 
     val selectedCollection = remember(collections, selectedCollectionId) {
         collections.firstOrNull { it.id == selectedCollectionId }
+    }
+
+    // Clear stale filters if their backing folder, collection, or format disappears after refresh/deletion
+    LaunchedEffect(folders, selectedFolderUri) {
+        if (selectedFolderUri != null && folders.none { it.uri.toString() == selectedFolderUri }) {
+            onSelectedFolderUriChange(null)
+        }
+    }
+    LaunchedEffect(collections, selectedCollectionId) {
+        if (selectedCollectionId != null && collections.none { it.id == selectedCollectionId }) {
+            onSelectedCollectionIdChange(null)
+        }
+    }
+    LaunchedEffect(formatCounts, selectedFormatBadge) {
+        if (selectedFormatBadge != null && formatCounts.none { it.key.equals(selectedFormatBadge, ignoreCase = true) }) {
+            onSelectedFormatBadgeChange(null)
+        }
     }
 
     val displayedModels = remember(
@@ -337,10 +355,10 @@ fun HomeScreen(
 
     val toggleModelSelection: (String) -> Unit = { key ->
         haptics.tap()
-        selectedModelKeys = if (key in selectedModelKeys) {
-            selectedModelKeys - key
+        selectedModelKeyList = if (key in selectedModelKeys) {
+            selectedModelKeyList.filterNot { it == key }
         } else {
-            selectedModelKeys + key
+            selectedModelKeyList + key
         }
     }
 
@@ -355,7 +373,7 @@ fun HomeScreen(
         count
     }
 
-    val labelForIndex = remember(displayedModels, headerItemCount, sortOrder, viewMode) {
+    val labelForIndex = remember(displayedModels, headerItemCount, sortOrder, viewMode, adaptiveGridColumns) {
         { rawLazyIndex: Int ->
             if (displayedModels.isEmpty()) {
                 ""
@@ -391,7 +409,7 @@ fun HomeScreen(
     }
 
     BackHandler(enabled = isSelectionMode && !fabMenuExpanded) {
-        selectedModelKeys = emptySet()
+        selectedModelKeyList = emptyList()
     }
 
     BackHandler(enabled = isSearchActive && !isSelectionMode && !fabMenuExpanded) {
@@ -423,7 +441,7 @@ fun HomeScreen(
                         FilionTonalIconButton(
                             onClick = {
                                 haptics.tap()
-                                selectedModelKeys = emptySet()
+                                selectedModelKeyList = emptyList()
                             },
                             modifier = Modifier.padding(start = 8.dp)
                         ) {
@@ -444,10 +462,10 @@ fun HomeScreen(
                                 onClick = {
                                     haptics.tap()
                                     val allVisibleKeys = displayedModels.map { it.canonicalKey }.toSet()
-                                    selectedModelKeys = if (selectedModelKeys.containsAll(allVisibleKeys)) {
-                                        emptySet()
+                                    selectedModelKeyList = if (selectedModelKeys.containsAll(allVisibleKeys)) {
+                                        emptyList()
                                     } else {
-                                        allVisibleKeys
+                                        allVisibleKeys.toList()
                                     }
                                 },
                                 shape = filionConnectedGroupItemShape(0, 4)
@@ -469,7 +487,7 @@ fun HomeScreen(
                                             keys.size
                                         )
                                     )
-                                    selectedModelKeys = emptySet()
+                                    selectedModelKeyList = emptyList()
                                 },
                                 highlighted = allFav,
                                 shape = filionConnectedGroupItemShape(1, 4)
@@ -500,7 +518,7 @@ fun HomeScreen(
                                     if (chosen.isNotEmpty()) {
                                         onShareMultipleModels(chosen)
                                     }
-                                    selectedModelKeys = emptySet()
+                                    selectedModelKeyList = emptyList()
                                 },
                                 shape = filionConnectedGroupItemShape(3, 4)
                             ) {
@@ -1433,6 +1451,7 @@ fun HomeScreen(
                                         isLastViewed = isLastViewed,
                                         isFavorite = isFav,
                                         isSelected = isSelected,
+                                        isSelectionMode = isSelectionMode,
                                         onClick = {
                                             if (isSelectionMode) {
                                                 toggleModelSelection(model.canonicalKey)
@@ -1546,15 +1565,17 @@ fun HomeScreen(
                                         )
                                     }
                                 },
-                                trailingContent = {
-                                    ModelItemActionMenu(
-                                        isFavorite = isFav,
-                                        onToggleFavorite = { onToggleFavorite(model) },
-                                        onAddToCollection = { collectionsSheetTargets = setOf(model.canonicalKey) },
-                                        onShowDetails = { detailsModel = model },
-                                        onOpenWith = { onOpenModelWith(model) },
-                                        onShare = { onShareModel(model) }
-                                    )
+                                trailingContent = if (isSelectionMode) null else {
+                                    {
+                                        ModelItemActionMenu(
+                                            isFavorite = isFav,
+                                            onToggleFavorite = { onToggleFavorite(model) },
+                                            onAddToCollection = { collectionsSheetTargets = setOf(model.canonicalKey) },
+                                            onShowDetails = { detailsModel = model },
+                                            onOpenWith = { onOpenModelWith(model) },
+                                            onShare = { onShareModel(model) }
+                                        )
+                                    }
                                 },
                                 colors = ListItemDefaults.segmentedColors(
                                     containerColor = if (isSelected) {
@@ -1771,7 +1792,7 @@ fun HomeScreen(
                 onCreateCollection(name, keys)
                 if (keys.isNotEmpty()) {
                     context.showFilionToast(resources.getString(R.string.added_to_collection, name))
-                    selectedModelKeys = emptySet()
+                    selectedModelKeyList = emptyList()
                 }
             },
             onRenameCollection = onRenameCollection,
@@ -1786,7 +1807,7 @@ fun HomeScreen(
                 if (colName.isNotBlank()) {
                     context.showFilionToast(resources.getString(R.string.added_to_collection, colName))
                 }
-                selectedModelKeys = emptySet()
+                selectedModelKeyList = emptyList()
             },
             onSelectCollectionFilter = { colId ->
                 onShowFavoritesOnlyChange(false)
@@ -1862,6 +1883,7 @@ private fun ModelGridCard(
     isLastViewed: Boolean,
     isFavorite: Boolean,
     isSelected: Boolean = false,
+    isSelectionMode: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onToggleFavorite: () -> Unit,
@@ -1921,23 +1943,25 @@ private fun ModelGridCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isFavorite) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                if (!isSelectionMode) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isFavorite) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        ModelItemActionMenu(
+                            isFavorite = isFavorite,
+                            onToggleFavorite = onToggleFavorite,
+                            onAddToCollection = onAddToCollection,
+                            onShowDetails = onShowDetails,
+                            onOpenWith = onOpenWith,
+                            onShare = onShare
                         )
                     }
-                    ModelItemActionMenu(
-                        isFavorite = isFavorite,
-                        onToggleFavorite = onToggleFavorite,
-                        onAddToCollection = onAddToCollection,
-                        onShowDetails = onShowDetails,
-                        onOpenWith = onOpenWith,
-                        onShare = onShare
-                    )
                 }
             }
 

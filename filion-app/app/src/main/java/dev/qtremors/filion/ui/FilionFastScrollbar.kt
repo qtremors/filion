@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,16 +34,19 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.LocalReducedMotionEnabled
@@ -56,6 +60,7 @@ interface FilionScrollbarState {
     val totalItemsCount: Int
     val firstVisibleItemScrollOffset: Int
     val isScrollInProgress: Boolean
+    val canScroll: Boolean get() = totalItemsCount > 1
     fun scrollFraction(): Float
     fun indexForFraction(fraction: Float): Int
     suspend fun scrollToItem(index: Int)
@@ -67,6 +72,7 @@ data class LazyListScrollbarState(val state: LazyListState) : FilionScrollbarSta
     override val totalItemsCount: Int get() = state.layoutInfo.totalItemsCount
     override val firstVisibleItemScrollOffset: Int get() = state.firstVisibleItemScrollOffset
     override val isScrollInProgress: Boolean get() = state.isScrollInProgress
+    override val canScroll: Boolean get() = state.canScrollForward || state.canScrollBackward
 
     override fun scrollFraction(): Float {
         val info = state.layoutInfo
@@ -105,7 +111,7 @@ fun FilionFastScrollbar(
     contentPadding: PaddingValues = PaddingValues(),
     enabled: Boolean = true
 ) {
-    if (!enabled || scrollbarState.totalItemsCount <= 1) return
+    if (!enabled || scrollbarState.totalItemsCount <= 1 || !scrollbarState.canScroll) return
 
     var isDragging by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
@@ -212,6 +218,18 @@ fun FilionFastScrollbar(
     val showTooltip by remember {
         derivedStateOf { fastScrollAlphaState.value > 0f }
     }
+    val latestScrollbarState by rememberUpdatedState(scrollbarState)
+    val latestActiveFraction by rememberUpdatedState(activeFraction)
+    val layoutDirection = LocalLayoutDirection.current
+
+    DisposableEffect(isInteractive) {
+        onDispose {
+            if (!isInteractive) {
+                isDragging = false
+                isPressed = false
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -221,7 +239,8 @@ fun FilionFastScrollbar(
             .testTag("filion_fast_scrollbar")
     ) {
         val thumbHeight = 28.dp
-        val maxOffset = (maxHeight - thumbHeight).coerceAtLeast(0.dp)
+        val containerMaxHeight = maxHeight
+        val maxOffset = (containerMaxHeight - thumbHeight).coerceAtLeast(0.dp)
         val thumbOffset = maxOffset * activeFraction
         val stretchX = 1f - ((motionStretch.value - 1f) * 0.25f)
         val stretchOrigin = TransformOrigin(
@@ -234,7 +253,7 @@ fun FilionFastScrollbar(
             val available = (heightPx - thumbHeightPx).coerceAtLeast(1f)
             val fraction = ((touchY - grabOffsetPx) / available).coerceIn(0f, 1f)
             dragPositionFraction = fraction
-            pendingTarget.tryEmit(scrollbarState.indexForFraction(fraction))
+            pendingTarget.tryEmit(latestScrollbarState.indexForFraction(fraction))
         }
 
         // Attach pointer handlers ONLY while visible so resting right-edge buttons (Sort, More)
@@ -242,33 +261,38 @@ fun FilionFastScrollbar(
         val dragModifier = if (isInteractive) {
             Modifier
                 .pointerInput(totalItems) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            isDragging = true
-                            isPressed = true
-                            haptics.dragStart()
-                            val thumbHeightPx = thumbHeight.toPx()
-                            val handleTop = activeFraction * (size.height - thumbHeightPx).coerceAtLeast(1f)
-                            grabOffsetPx = if (offset.y in handleTop..(handleTop + thumbHeightPx)) {
-                                offset.y - handleTop
-                            } else {
-                                thumbHeightPx / 2f
+                    try {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                isDragging = true
+                                isPressed = true
+                                haptics.dragStart()
+                                val thumbHeightPx = thumbHeight.toPx()
+                                val handleTop = latestActiveFraction * (size.height - thumbHeightPx).coerceAtLeast(1f)
+                                grabOffsetPx = if (offset.y in handleTop..(handleTop + thumbHeightPx)) {
+                                    offset.y - handleTop
+                                } else {
+                                    thumbHeightPx / 2f
+                                }
+                                updateFromTouch(offset.y, size.height.toFloat(), thumbHeightPx)
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                isPressed = false
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                isPressed = false
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                updateFromTouch(change.position.y, size.height.toFloat(), thumbHeight.toPx())
                             }
-                            updateFromTouch(offset.y, size.height.toFloat(), thumbHeightPx)
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            isPressed = false
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            isPressed = false
-                        },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            updateFromTouch(change.position.y, size.height.toFloat(), thumbHeight.toPx())
-                        }
-                    )
+                        )
+                    } finally {
+                        isDragging = false
+                        isPressed = false
+                    }
                 }
                 .pointerInput(totalItems) {
                     detectTapGestures(
@@ -327,6 +351,9 @@ fun FilionFastScrollbar(
             )
 
             if (showTooltip) {
+                val tooltipHorizontalDp = if (layoutDirection == LayoutDirection.Rtl) 120.dp else (-120).dp
+                val maxTooltipTop = (containerMaxHeight - 44.dp).coerceAtLeast(0.dp)
+                val clampedTooltipTop = (thumbOffset + (thumbHeight / 2) - 20.dp).coerceIn(0.dp, maxTooltipTop)
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -336,8 +363,8 @@ fun FilionFastScrollbar(
                     modifier = Modifier
                         .offset {
                             IntOffset(
-                                (-120).dp.roundToPx(),
-                                (thumbOffset + (thumbHeight / 2) - 20.dp).roundToPx()
+                                tooltipHorizontalDp.roundToPx(),
+                                clampedTooltipTop.roundToPx()
                             )
                         }
                         .requiredWidthIn(min = 96.dp, max = 150.dp)

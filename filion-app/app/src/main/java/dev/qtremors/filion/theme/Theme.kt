@@ -1,7 +1,10 @@
 package dev.qtremors.filion.theme
 
 import android.app.Activity
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -11,8 +14,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -46,11 +53,11 @@ fun FilionTheme(
                     surface = Color.Black,
                     surfaceVariant = Color(0xFF121212),
                     surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = Color.Black,
-                    surfaceContainer = Color.Black,
-                    surfaceContainerHigh = Color(0xFF1A1A1A),
-                    surfaceContainerHighest = Color(0xFF262626),
-                    surfaceBright = Color(0xFF141414),
+                    surfaceContainerLow = Color(0xFF08080A),
+                    surfaceContainer = Color(0xFF0F0F12),
+                    surfaceContainerHigh = Color(0xFF1A1A1E),
+                    surfaceContainerHighest = Color(0xFF26262C),
+                    surfaceBright = Color(0xFF141418),
                     onBackground = Color.White,
                     onSurface = Color.White
                 )
@@ -80,14 +87,31 @@ fun FilionTheme(
         }
     }
 
-    val reducedMotionEnabled = remember(context) {
+    fun readReducedMotion(): Boolean = runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1.0f
+        ) == 0f
+    }.getOrDefault(false)
+
+    var reducedMotionEnabled by remember(context) {
+        mutableStateOf(readReducedMotion())
+    }
+
+    DisposableEffect(context) {
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reducedMotionEnabled = readReducedMotion()
+            }
+        }
         runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1.0f
-            ) == 0f
-        }.getOrDefault(false)
+            context.contentResolver.registerContentObserver(uri, false, observer)
+        }
+        onDispose {
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
     }
 
     SideEffect {

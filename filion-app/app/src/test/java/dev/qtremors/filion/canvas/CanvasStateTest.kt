@@ -309,4 +309,77 @@ class CanvasStateTest {
         assertEquals(null, state.customBackgroundColor)
         assertFalse(state.canUndo)
     }
+
+    @Test
+    fun `batched erase session creates single undo entry and preserves stroke Z-order`() {
+        val state = CanvasState()
+        state.activeColor = Color.Red
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(20f, 0f))
+        state.commitCurrentStroke()
+        val id0 = state.strokes[0].id
+
+        state.activeColor = Color.Green
+        state.activeStrokePoints = listOf(Offset(0f, 100f), Offset(20f, 100f))
+        state.commitCurrentStroke()
+        val id1 = state.strokes[1].id
+
+        state.activeColor = Color.Blue
+        state.activeStrokePoints = listOf(Offset(0f, 200f), Offset(20f, 200f))
+        state.commitCurrentStroke()
+        val id2 = state.strokes[2].id
+
+        state.beginEraseSession()
+        assertTrue(state.eraseStrokesAt(Offset(10f, 0f), radius = 8f))
+        assertTrue(state.eraseStrokesAt(Offset(10f, 200f), radius = 8f))
+        state.endEraseSession()
+
+        assertEquals(listOf(id1), state.strokes.map { it.id })
+
+        // Single undo restores both erased strokes in their exact original Z-order
+        state.undo()
+        assertEquals(listOf(id0, id1, id2), state.strokes.map { it.id })
+    }
+
+    @Test
+    fun `invertTones is fully undoable and redoable`() {
+        val state = CanvasState(initialColor = Color.Black)
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(10f, 10f))
+        state.commitCurrentStroke()
+
+        state.invertTones()
+        assertTrue(state.isToneInverted)
+        assertEquals(Color.White, state.strokes.first().color)
+
+        state.undo()
+        assertFalse(state.isToneInverted)
+        assertEquals(Color.Black, state.strokes.first().color)
+
+        state.redo()
+        assertTrue(state.isToneInverted)
+        assertEquals(Color.White, state.strokes.first().color)
+    }
+
+    @Test
+    fun `eraseStrokesAt accurately hits rectangle edges and filled circles`() {
+        val state = CanvasState()
+        state.activeTool = CanvasTool.SHAPE
+        state.shapeType = CanvasShapeType.RECTANGLE
+        state.shapeFilled = false
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(100f, 100f))
+        state.commitCurrentStroke()
+
+        // Center of hollow rectangle misses
+        assertFalse(state.eraseStrokesAt(Offset(50f, 50f), radius = 6f))
+        // Right edge midpoint hits
+        assertTrue(state.eraseStrokesAt(Offset(100f, 50f), radius = 6f))
+        assertTrue(state.strokes.isEmpty())
+
+        // Filled circle hits inside center
+        state.shapeType = CanvasShapeType.CIRCLE
+        state.shapeFilled = true
+        state.activeStrokePoints = listOf(Offset(50f, 50f), Offset(90f, 50f))
+        state.commitCurrentStroke()
+        assertTrue(state.eraseStrokesAt(Offset(60f, 50f), radius = 4f))
+        assertTrue(state.strokes.isEmpty())
+    }
 }

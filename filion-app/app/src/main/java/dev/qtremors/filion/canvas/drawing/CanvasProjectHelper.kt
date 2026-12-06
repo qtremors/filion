@@ -64,7 +64,8 @@ object CanvasProjectHelper {
                 backgroundMode = backgroundMode,
                 customBackgroundColor = customBackgroundColor,
                 isToneInverted = isToneInverted,
-                hasUnderlay = underlayImage != null
+                hasUnderlay = underlayImage != null,
+                underlayImage = underlayImage
             )
 
             context.contentResolver.openOutputStream(outputUri)?.use { outputStream ->
@@ -157,14 +158,20 @@ object CanvasProjectHelper {
         backgroundMode: CanvasBackgroundMode,
         customBackgroundColor: Color?,
         isToneInverted: Boolean,
-        hasUnderlay: Boolean
+        hasUnderlay: Boolean,
+        underlayImage: CanvasUnderlayImage? = null
     ): String {
         val root = JSONObject()
         root.put("version", 1)
         root.put("backgroundMode", backgroundMode.name)
         root.put("customBackgroundColor", customBackgroundColor?.toArgb() ?: JSONObject.NULL)
         root.put("isToneInverted", isToneInverted)
-        root.put("hasUnderlay", hasUnderlay)
+        root.put("hasUnderlay", hasUnderlay || underlayImage != null)
+        if (underlayImage != null) {
+            root.put("underlayAlpha", underlayImage.alpha.toDouble())
+            root.put("underlayPosX", underlayImage.position.x.toDouble())
+            root.put("underlayPosY", underlayImage.position.y.toDouble())
+        }
 
         val strokesArray = JSONArray()
         for (stroke in strokes) {
@@ -327,8 +334,15 @@ object CanvasProjectHelper {
             }
         }
 
+        val underlayAlpha = root.optDouble("underlayAlpha", 0.6).toFloat().takeIf { it.isFinite() }?.coerceIn(0.1f, 1f) ?: 0.6f
+        val underlayPosX = root.optDouble("underlayPosX", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f
+        val underlayPosY = root.optDouble("underlayPosY", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f
         val underlay = underlayBitmap?.let {
-            CanvasUnderlayImage(bitmap = it)
+            CanvasUnderlayImage(
+                bitmap = it,
+                position = Offset(underlayPosX, underlayPosY),
+                alpha = underlayAlpha
+            )
         }
 
         return CanvasProjectSnapshot(

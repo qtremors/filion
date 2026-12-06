@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -362,7 +363,8 @@ fun CanvasScreen(
         effectivelyDark -> Color(0xFF121214)
         else -> Color(0xFFFAFAFA)
     }
-    val patternColor = if (effectivelyDark) {
+    val effectiveBgColor = state.customBackgroundColor ?: surfaceColor
+    val patternColor = if (effectiveBgColor.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.22f)
     } else {
         Color.Black.copy(alpha = 0.18f)
@@ -548,10 +550,21 @@ fun CanvasScreen(
 
                 val selectedText = state.textItems.find { it.id == state.selectedTextId }
                 if (selectedText != null) {
+                    var fontSizeOrigin by remember(selectedText.id) { mutableStateOf<dev.qtremors.filion.canvas.model.CanvasTextItem?>(null) }
                     CanvasTextOptionsPanel(
                         selectedItem = selectedText,
                         onFontSizeChange = { newSize ->
-                            state.updateText(selectedText.copy(fontSizeSp = newSize))
+                            if (fontSizeOrigin == null) {
+                                fontSizeOrigin = selectedText
+                            }
+                            state.previewTextFontSize(selectedText.id, newSize)
+                        },
+                        onFontSizeChangeFinished = {
+                            val origin = fontSizeOrigin
+                            fontSizeOrigin = null
+                            if (origin != null) {
+                                state.commitTextEdit(selectedText.id, origin)
+                            }
                         },
                         onFontStyleChange = { newStyle ->
                             state.updateText(selectedText.copy(fontStyle = newStyle))
@@ -566,6 +579,7 @@ fun CanvasScreen(
                     )
                 }
 
+                var underlayAlphaOrigin by remember { mutableStateOf<CanvasUnderlayImage?>(null) }
                 CanvasBackgroundPanel(
                     currentMode = state.backgroundMode,
                     onModeChange = { state.setBgMode(it) },
@@ -581,7 +595,17 @@ fun CanvasScreen(
                         state.removeUnderlay()
                     },
                     onUnderlayAlphaChange = { alpha ->
-                        state.setUnderlayAlpha(alpha)
+                        if (underlayAlphaOrigin == null) {
+                            underlayAlphaOrigin = state.underlayImage
+                        }
+                        state.previewUnderlayAlpha(alpha)
+                    },
+                    onUnderlayAlphaChangeFinished = {
+                        val origin = underlayAlphaOrigin
+                        underlayAlphaOrigin = null
+                        if (origin != null) {
+                            state.commitUnderlayChange(origin)
+                        }
                     },
                     visible = state.activePanel == CanvasPanelType.BACKGROUND
                 )

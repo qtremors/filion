@@ -11,8 +11,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,13 +82,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -931,15 +940,29 @@ internal fun ModelViewerControlDrawer(
                     }
                 }
                 ModelViewerControl.Brightness -> {
-                    DrawerHeader(
-                        title = stringResource(R.string.model_viewer_lighting),
-                        value = stringResource(R.string.model_viewer_brightness_value, (state.lightBrightness * 100).roundToInt())
-                    )
-                    ViewerSlider(
-                        value = state.lightBrightness,
-                        onValueChange = { onStateChange(state.copy(lightBrightness = it)) },
-                        valueRange = 0.35f..3.0f
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StudioBrightnessDial(
+                            value = state.lightBrightness,
+                            valueRange = 0.35f..3.0f,
+                            onValueChange = { updated ->
+                                onStateChange(state.copy(lightBrightness = updated))
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        StudioLightOrbitDial(
+                            azimuthDeg = state.lightAzimuthDeg,
+                            lightPreset = state.lightPreset,
+                            onAzimuthChange = { updated ->
+                                onStateChange(state.copy(lightAzimuthDeg = updated))
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
                     val brightnessPresets = listOf(
                         stringResource(R.string.model_viewer_brightness_dim) to 0.65f,
                         stringResource(R.string.model_viewer_brightness_normal) to 1.0f,
@@ -967,16 +990,6 @@ internal fun ModelViewerControlDrawer(
                             }
                         }
                     }
-
-                    DrawerHeader(
-                        title = stringResource(R.string.model_viewer_light_angle),
-                        value = stringResource(R.string.model_viewer_light_angle_value, state.lightAzimuthDeg.roundToInt())
-                    )
-                    ViewerSlider(
-                        value = state.lightAzimuthDeg,
-                        onValueChange = { onStateChange(state.copy(lightAzimuthDeg = it)) },
-                        valueRange = 0f..360f
-                    )
 
                     Text(
                         text = stringResource(R.string.model_viewer_light_preset),
@@ -1191,6 +1204,325 @@ internal fun ModelViewerControlDrawer(
                 }
                 ModelViewerControl.None -> Unit
             }
+        }
+    }
+}
+
+@Composable
+private fun StudioBrightnessDial(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberFilionHaptics()
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestRange by rememberUpdatedState(valueRange)
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val knobCenterFill = MaterialTheme.colorScheme.surfaceContainerHigh
+
+    val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(116.dp)
+                    .pointerInput(Unit) {
+                        var lastStep = -1
+                        fun updateFromOffset(pos: Offset) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dx = pos.x - cx
+                            val dy = pos.y - cy
+                            if (dx * dx + dy * dy < 16f) return
+                            // Screen angle: 0° = right, 90° = down, 135° = bottom-left, 405° = bottom-right
+                            var deg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                            if (deg < 0f) deg += 360f
+                            // Map [135°..360°] and [0°..45°] -> [0°..270°]; clamp dead bottom gap [45°..135°]
+                            val sweepDeg = when {
+                                deg >= 135f -> deg - 135f
+                                deg <= 45f -> deg + 225f
+                                deg < 90f -> 270f
+                                else -> 0f
+                            }
+                            val norm = (sweepDeg / 270f).coerceIn(0f, 1f)
+                            val mapped = latestRange.start + norm * (latestRange.endInclusive - latestRange.start)
+                            val step = (mapped * 4f).roundToInt()
+                            if (step != lastStep) {
+                                lastStep = step
+                                haptics.tap()
+                            }
+                            latestOnChange(mapped)
+                        }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            updateFromOffset(down.position)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val active = event.changes.firstOrNull { it.pressed } ?: break
+                                active.consume()
+                                updateFromOffset(active.position)
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.size(116.dp)) {
+                    val strokePx = 10.dp.toPx()
+                    val radius = (size.minDimension - strokePx * 2.2f) / 2f
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val topLeft = Offset(center.x - radius, center.y - radius)
+                    val arcSize = Size(radius * 2f, radius * 2f)
+
+                    // Inner dial face
+                    drawCircle(
+                        color = knobCenterFill,
+                        radius = radius - strokePx * 0.72f,
+                        center = center
+                    )
+
+                    // 270-degree background arc
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 135f,
+                        sweepAngle = 270f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+
+                    // Active brightness arc
+                    drawArc(
+                        color = primary,
+                        startAngle = 135f,
+                        sweepAngle = (270f * fraction).coerceAtLeast(2f),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+
+                    // Draggable rotary handle
+                    val handleDeg = 135f + 270f * fraction
+                    val handleRad = Math.toRadians(handleDeg.toDouble())
+                    val handlePos = Offset(
+                        x = center.x + (kotlin.math.cos(handleRad) * radius).toFloat(),
+                        y = center.y + (kotlin.math.sin(handleRad) * radius).toFloat()
+                    )
+                    drawCircle(
+                        color = primaryContainer,
+                        radius = 10.dp.toPx(),
+                        center = handlePos
+                    )
+                    drawCircle(
+                        color = primary,
+                        radius = 6.5.dp.toPx(),
+                        center = handlePos
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Default.WbSunny,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.model_viewer_brightness_value, (value * 100).roundToInt()),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.model_viewer_lighting),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioLightOrbitDial(
+    azimuthDeg: Float,
+    lightPreset: StudioLightPreset,
+    onAzimuthChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberFilionHaptics()
+    val latestOnChange by rememberUpdatedState(onAzimuthChange)
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val ringColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val innerFill = MaterialTheme.colorScheme.surfaceContainerHigh
+    val lightTint = Color(lightPreset.mainR, lightPreset.mainG, lightPreset.mainB)
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(116.dp)
+                    .pointerInput(Unit) {
+                        var lastOctant = -1
+                        fun updateFromOffset(pos: Offset) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dx = pos.x - cx
+                            val dy = pos.y - cy
+                            if (dx * dx + dy * dy < 16f) return
+                            // 0° = front (+Y/bottom), 90° = right (+X), 180° = back (-Y/top), 270° = left (-X)
+                            var deg = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dy.toDouble())).toFloat()
+                            if (deg < 0f) deg += 360f
+                            val octant = ((deg + 22.5f) / 45f).toInt() % 8
+                            if (octant != lastOctant) {
+                                lastOctant = octant
+                                haptics.tap()
+                            }
+                            latestOnChange(deg)
+                        }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            updateFromOffset(down.position)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val active = event.changes.firstOrNull { it.pressed } ?: break
+                                active.consume()
+                                updateFromOffset(active.position)
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.size(116.dp)) {
+                    val strokePx = 2.dp.toPx()
+                    val orbitRadius = (size.minDimension - 22.dp.toPx()) / 2f
+                    val center = Offset(size.width / 2f, size.height / 2f)
+
+                    // Inner studio floor disc
+                    drawCircle(
+                        color = innerFill,
+                        radius = orbitRadius,
+                        center = center
+                    )
+
+                    // Outer 360-degree orbit track
+                    drawCircle(
+                        color = ringColor,
+                        radius = orbitRadius,
+                        center = center,
+                        style = Stroke(width = strokePx)
+                    )
+
+                    // Inner guide ring
+                    drawCircle(
+                        color = ringColor.copy(alpha = 0.35f),
+                        radius = orbitRadius * 0.56f,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+
+                    // Cardinal tick marks around the orbit ring
+                    for (angle in listOf(0, 90, 180, 270)) {
+                        val aRad = Math.toRadians(angle.toDouble())
+                        val sinA = kotlin.math.sin(aRad).toFloat()
+                        val cosA = kotlin.math.cos(aRad).toFloat()
+                        drawLine(
+                            color = ringColor,
+                            start = Offset(center.x + sinA * (orbitRadius - 5.dp.toPx()), center.y + cosA * (orbitRadius - 5.dp.toPx())),
+                            end = Offset(center.x + sinA * orbitRadius, center.y + cosA * orbitRadius),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Orbiting sun source position
+                    val rad = Math.toRadians(azimuthDeg.toDouble())
+                    val handlePos = Offset(
+                        x = center.x + (kotlin.math.sin(rad) * orbitRadius).toFloat(),
+                        y = center.y + (kotlin.math.cos(rad) * orbitRadius).toFloat()
+                    )
+
+                    // Soft directional light ray from sun handle toward the center model
+                    drawLine(
+                        color = primary.copy(alpha = 0.45f),
+                        start = handlePos,
+                        end = center,
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    // Orbiting sun handle
+                    drawCircle(
+                        color = primaryContainer,
+                        radius = 10.5.dp.toPx(),
+                        center = handlePos
+                    )
+                    drawCircle(
+                        color = primary,
+                        radius = 7.dp.toPx(),
+                        center = handlePos
+                    )
+                    drawCircle(
+                        color = lightTint,
+                        radius = 3.5.dp.toPx(),
+                        center = handlePos
+                    )
+                }
+
+                // Center orb readout showing current azimuth angle
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(R.string.model_viewer_light_angle_value, azimuthDeg.roundToInt()),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Text(
+                text = stringResource(R.string.model_viewer_light_angle),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

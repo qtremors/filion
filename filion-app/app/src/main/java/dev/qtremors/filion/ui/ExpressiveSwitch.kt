@@ -82,7 +82,7 @@ fun ExpressiveSwitch(
         targetValue = if (checked) {
             Color.Transparent
         } else {
-            MaterialTheme.colorScheme.outline
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
         },
         animationSpec = colorSpec,
         label = "switchBorderColor"
@@ -104,7 +104,7 @@ fun ExpressiveSwitch(
         targetValue = if (checked) {
             MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.outline
+            MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = colorSpec,
         label = "switchThumbColor"
@@ -169,7 +169,7 @@ fun ExpressiveSwitch(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.surface,
+                    tint = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier
                         .size(12.dp)
                         .graphicsLayer {

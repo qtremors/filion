@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.FileProvider
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
@@ -14,65 +13,12 @@ import android.os.StrictMode
 import android.os.Trace
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -81,6 +27,26 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import dev.qtremors.filion.about.AboutScreen
 import dev.qtremors.filion.about.LicensesScreen
 import dev.qtremors.filion.about.PrivacyScreen
@@ -94,14 +60,14 @@ import dev.qtremors.filion.settings.ThemeMode
 import dev.qtremors.filion.settings.resolveDarkTheme
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.theme.FilionTheme
-import dev.qtremors.filion.theme.bounceClickable
-import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.showFilionToast
 import dev.qtremors.filion.viewer.ModelViewerScreen
 import dev.qtremors.filion.viewer.isSupportedModelFile
 import dev.qtremors.filion.viewer.resolveModelMimeType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -109,6 +75,16 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
+    private var incomingIntentTarget by mutableStateOf<ModelTarget?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveModelTarget(intent)?.let { target ->
+            incomingIntentTarget = target
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installDebugStrictMode()
         val splashScreen = traceStartupSection("Filion.installSplashScreen") {
@@ -120,7 +96,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        val initialTarget = resolveModelTarget(intent)
+        if (savedInstanceState == null) {
+            incomingIntentTarget = resolveModelTarget(intent)
+        }
         val preferences = FilionPreferences(applicationContext)
 
         var keepSplashScreen = true
@@ -130,22 +108,22 @@ class MainActivity : ComponentActivity() {
         var initialScanDone by mutableStateOf(false)
 
         lifecycleScope.launch {
+            val themeDeferred = async(Dispatchers.IO) {
+                preferences.themeMode
+                preferences.dynamicColor
+            }
+            val foldersDeferred = async(Dispatchers.IO) {
+                loadSavedFolders(applicationContext)
+            }
+            val scanDeferred = async(Dispatchers.IO) {
+                scanLocalGlbFiles(applicationContext)
+            }
+            val recentsDeferred = async(Dispatchers.IO) {
+                preferences.recentModels()
+            }
             try {
                 traceStartupSection("Filion.splashPreload") {
                     withTimeoutOrNull(2000L) {
-                        val themeDeferred = async(Dispatchers.IO) {
-                            preferences.themeMode
-                            preferences.dynamicColor
-                        }
-                        val foldersDeferred = async(Dispatchers.IO) {
-                            loadSavedFolders(applicationContext)
-                        }
-                        val scanDeferred = async(Dispatchers.IO) {
-                            scanLocalGlbFiles(applicationContext)
-                        }
-                        val recentsDeferred = async(Dispatchers.IO) {
-                            preferences.recentModels()
-                        }
                         themeDeferred.await()
                         preloadedFolders = foldersDeferred.await()
                         preloadedModels = scanDeferred.await()
@@ -156,14 +134,11 @@ class MainActivity : ComponentActivity() {
             } finally {
                 keepSplashScreen = false
             }
-            // If splash timed out before scan finished, continue scanning seamlessly without flashing empty
+            // If splash timed out before scan finished, await the SAME in-flight jobs without rescanning
             if (!initialScanDone) {
-                val folders = withContext(Dispatchers.IO) { loadSavedFolders(applicationContext) }
-                val models = withContext(Dispatchers.IO) { scanLocalGlbFiles(applicationContext) }
-                val recents = withContext(Dispatchers.IO) { preferences.recentModels() }
-                preloadedFolders = folders
-                preloadedModels = models
-                preloadedRecents = recents
+                preloadedFolders = foldersDeferred.await()
+                preloadedModels = scanDeferred.await()
+                preloadedRecents = recentsDeferred.await()
                 initialScanDone = true
             }
         }
@@ -185,6 +160,12 @@ class MainActivity : ComponentActivity() {
             var modelCollections by remember { mutableStateOf(preferences.modelCollections()) }
             val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val systemDark = isSystemInDarkTheme()
+            val screenWidthDp = LocalConfiguration.current.screenWidthDp
+            val adaptiveGridColumns = when {
+                screenWidthDp >= 840 -> 4
+                screenWidthDp >= 600 -> 3
+                else -> 2
+            }
 
             FilionTheme(
                 themeMode = themeMode,
@@ -192,7 +173,9 @@ class MainActivity : ComponentActivity() {
                 hapticsEnabled = hapticsEnabled,
                 darkTheme = systemDark
             ) {
-                var activeTarget by remember { mutableStateOf<ModelTarget?>(initialTarget) }
+                var activeTarget by rememberSaveable(stateSaver = ModelTargetSaver) {
+                    mutableStateOf<ModelTarget?>(null)
+                }
                 var pendingCanvasUnderlay by remember { mutableStateOf<Bitmap?>(null) }
                 var pendingCanvasUnderlayTitle by remember { mutableStateOf<String?>(null) }
                 var viewerPlaylist by remember { mutableStateOf<List<ModelTarget>>(emptyList()) }
@@ -213,7 +196,7 @@ class MainActivity : ComponentActivity() {
                 var recentModels by remember { mutableStateOf(preferences.recentModels()) }
                 var isRefreshingModels by remember { mutableStateOf(false) }
                 var refreshJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-                var destinationStack by remember {
+                var destinationStack by rememberSaveable(stateSaver = DestinationStackSaver) {
                     mutableStateOf(listOf(AppDestination.HOME))
                 }
 
@@ -227,21 +210,41 @@ class MainActivity : ComponentActivity() {
                 var homeSelectedCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
                 var homeSelectedFormatBadge by rememberSaveable { mutableStateOf<String?>(null) }
                 var homeShowFavoritesOnly by rememberSaveable { mutableStateOf(false) }
-                var lastViewedModelKey by rememberSaveable { mutableStateOf<String?>(initialTarget?.canonicalKey) }
+                var lastViewedModelKey by rememberSaveable { mutableStateOf<String?>(incomingIntentTarget?.canonicalKey) }
 
                 val openModelTarget: (ModelTarget, List<ModelTarget>) -> Unit = { target, playlist ->
+                    val previousRecents = preferences.recentModels()
                     preferences.addRecentModel(target)
-                    recentModels = preferences.recentModels()
+                    val updatedRecents = preferences.recentModels()
+                    val retainedKeys = updatedRecents.mapTo(HashSet(updatedRecents.size)) { it.canonicalKey }
+                    val scannedFolderUris = preferences.folders().mapTo(HashSet()) { it.toString() }
+                    previousRecents.forEach { old ->
+                        if (old.canonicalKey !in retainedKeys &&
+                            old.rootFolderUri.isBlank() &&
+                            old.uri.toString() !in scannedFolderUris &&
+                            old.uri.scheme == "content"
+                        ) {
+                            runCatching {
+                                contentResolver.releasePersistableUriPermission(
+                                    old.uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                        }
+                    }
+                    recentModels = updatedRecents
                     lastViewedModelKey = target.canonicalKey
                     viewerPlaylist = playlist
                     activeTarget = target
                 }
 
-                LaunchedEffect(initialTarget) {
-                    if (initialTarget != null) {
-                        preferences.addRecentModel(initialTarget)
-                        recentModels = preferences.recentModels()
+                LaunchedEffect(incomingIntentTarget) {
+                    val incoming = incomingIntentTarget ?: return@LaunchedEffect
+                    incomingIntentTarget = null
+                    if (destinationStack.last() == AppDestination.CANVAS) {
+                        destinationStack = destinationStack.pop()
                     }
+                    openModelTarget(incoming, localModels)
                 }
 
                 LaunchedEffect(preloadedModels, preloadedFolders, preloadedRecents, initialScanDone) {
@@ -284,13 +287,14 @@ class MainActivity : ComponentActivity() {
                                 mimeType == "application/octet-stream"
                             if (isSupported) {
                                 val sizeBytes = queryColumn(uri, OpenableColumns.SIZE) { cursor, index -> cursor.getLong(index) } ?: 0L
+                                val resolvedMime = resolveModelMimeType(displayName, mimeType)
                                 val target = ModelTarget(
                                     uri = uri,
                                     displayName = displayName,
-                                    mimeType = mimeType,
+                                    mimeType = resolvedMime,
                                     sizeBytes = sizeBytes,
                                     folderName = "External",
-                                    canonicalKey = uri.toString()
+                                    canonicalKey = canonicalKeyForUri(uri)
                                 )
                                 openModelTarget(target, localModels)
                             } else {
@@ -328,7 +332,19 @@ class MainActivity : ComponentActivity() {
                                     uri,
                                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 )
+                                val previousFolders = preferences.folders()
                                 val result = preferences.addFolder(uri)
+                                val currentFolderSet = preferences.folders().mapTo(HashSet()) { it.toString() }
+                                previousFolders.forEach { oldUri ->
+                                    if (oldUri.toString() !in currentFolderSet) {
+                                        runCatching {
+                                            contentResolver.releasePersistableUriPermission(
+                                                oldUri,
+                                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            )
+                                        }
+                                    }
+                                }
                                 when (result) {
                                     FolderAddResult.ADDED -> Unit
                                     FolderAddResult.ALREADY_EXISTS -> {
@@ -364,7 +380,7 @@ class MainActivity : ComponentActivity() {
                             (if (savedFolderItems.isNotEmpty() || localModels.isNotEmpty()) 1 else 0) +
                                 (if (recentModels.isNotEmpty()) 1 else 0) + 1
                         }
-                        val rowIndex = if (homeViewMode == HomeViewMode.GRID) idx / 2 else idx
+                        val rowIndex = if (homeViewMode == HomeViewMode.GRID) idx / adaptiveGridColumns else idx
                         lifecycleScope.launch {
                             homeListState.scrollToItem((rowIndex + headerOffset).coerceAtLeast(0))
                         }
@@ -425,7 +441,14 @@ class MainActivity : ComponentActivity() {
                     ) { screen ->
                         when (screen) {
                             ActiveScreen.Canvas -> CanvasScreen(
-                                onNavigateBack = { destinationStack = destinationStack.pop() },
+                                onNavigateBack = {
+                                    pendingCanvasUnderlay?.let { bmp ->
+                                        if (!bmp.isRecycled) bmp.recycle()
+                                    }
+                                    pendingCanvasUnderlay = null
+                                    pendingCanvasUnderlayTitle = null
+                                    destinationStack = destinationStack.pop()
+                                },
                                 isDarkTheme = themeMode.resolveDarkTheme(systemDark),
                                 isOledTheme = themeMode == ThemeMode.OLED,
                                 pendingUnderlayBitmap = pendingCanvasUnderlay,
@@ -611,37 +634,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenModelWith = { model -> openTargetWithChooser(model) },
                                     lastViewedModelKey = lastViewedModelKey
                                 )
-                                AppDestination.CANVAS -> CanvasScreen(
-                                    onNavigateBack = { destinationStack = destinationStack.pop() },
-                                    isDarkTheme = themeMode.resolveDarkTheme(systemDark),
-                                    isOledTheme = themeMode == ThemeMode.OLED,
-                                    pendingUnderlayBitmap = pendingCanvasUnderlay,
-                                    pendingUnderlayTitle = pendingCanvasUnderlayTitle,
-                                    onPendingUnderlayConsumed = {
-                                        pendingCanvasUnderlay = null
-                                        pendingCanvasUnderlayTitle = null
-                                    },
-                                    hapticsLevel = canvasHapticsLevel,
-                                    onHapticsLevelChange = { level ->
-                                        preferences.canvasHapticsLevel = level
-                                        canvasHapticsLevel = level
-                                    },
-                                    pinTopToolbar = canvasPinTopToolbar,
-                                    onPinTopToolbarChange = { pinned ->
-                                        preferences.canvasPinTopToolbar = pinned
-                                        canvasPinTopToolbar = pinned
-                                    },
-                                    progressiveBlur = canvasProgressiveBlur,
-                                    onProgressiveBlurChange = { enabled ->
-                                        preferences.canvasProgressiveBlur = enabled
-                                        canvasProgressiveBlur = enabled
-                                    },
-                                    stylusOnlyMode = canvasStylusOnlyMode,
-                                    onStylusOnlyModeChange = { enabled ->
-                                        preferences.canvasStylusOnlyMode = enabled
-                                        canvasStylusOnlyMode = enabled
-                                    }
-                                )
+                                AppDestination.CANVAS -> Unit
                                 AppDestination.SETTINGS -> SettingsScreen(
                                     themeMode = themeMode,
                                     dynamicColor = dynamicColor,
@@ -747,7 +740,8 @@ class MainActivity : ComponentActivity() {
             displayName = displayName,
             mimeType = mimeType,
             sizeBytes = sizeBytes,
-            folderName = "External"
+            folderName = "External",
+            canonicalKey = canonicalKeyForUri(uri)
         )
     }
 
@@ -883,7 +877,7 @@ private fun loadSavedFolders(context: Context): List<FolderItem> {
     }
 }
 
-private fun scanLocalGlbFiles(context: Context): List<ModelTarget> {
+private suspend fun scanLocalGlbFiles(context: Context): List<ModelTarget> {
     val results = mutableListOf<ModelTarget>()
 
     // App-specific external files dir (always accessible)
@@ -895,6 +889,7 @@ private fun scanLocalGlbFiles(context: Context): List<ModelTarget> {
     // Saved tree URIs
     val savedFolders = FilionPreferences(context).folders()
     for (treeUri in savedFolders) {
+        currentCoroutineContext().ensureActive()
         val folderName = getFolderDisplayName(context, treeUri)
         runCatching {
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -905,32 +900,34 @@ private fun scanLocalGlbFiles(context: Context): List<ModelTarget> {
     return results.distinctBy { it.canonicalKey }
 }
 
-private fun scanFileDirectory(dir: File, folderName: String, list: MutableList<ModelTarget>, depth: Int = 0) {
+private suspend fun scanFileDirectory(dir: File, folderName: String, list: MutableList<ModelTarget>, depth: Int = 0) {
     if (depth > 2) return
+    currentCoroutineContext().ensureActive()
     val files = dir.listFiles() ?: return
     for (file in files) {
+        currentCoroutineContext().ensureActive()
         if (file.isDirectory) {
             if (!file.name.startsWith(".") && file.name != "Android") {
                 scanFileDirectory(file, file.name, list, depth + 1)
             }
         } else if (isSupportedModelFile(file.name)) {
-            val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+            val uri = Uri.fromFile(file)
             val resolvedMime = resolveModelMimeType(file.name)
             list.add(
                 ModelTarget(
-                    uri = Uri.fromFile(file),
+                    uri = uri,
                     displayName = file.name,
                     mimeType = resolvedMime,
                     sizeBytes = file.length(),
                     folderName = folderName,
-                    canonicalKey = "file:$canonical"
+                    canonicalKey = canonicalKeyForUri(uri)
                 )
             )
         }
     }
 }
 
-private fun scanTreeUri(
+private suspend fun scanTreeUri(
     context: Context,
     treeUri: Uri,
     documentId: String,
@@ -939,6 +936,7 @@ private fun scanTreeUri(
     depth: Int = 0
 ) {
     if (depth > 2) return
+    currentCoroutineContext().ensureActive()
     val contentResolver = context.contentResolver
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
     val projection = arrayOf(
@@ -950,16 +948,18 @@ private fun scanTreeUri(
 
     runCatching {
         contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val sizeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            if (idCol < 0) return@use
 
             while (cursor.moveToNext()) {
-                val childId = cursor.getString(idCol)
-                val name = cursor.getString(nameCol) ?: "unnamed"
-                val mimeType = cursor.getString(mimeCol) ?: ""
-                val size = cursor.getLong(sizeCol)
+                currentCoroutineContext().ensureActive()
+                val childId = if (!cursor.isNull(idCol)) cursor.getString(idCol) else continue
+                val name = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) else "unnamed"
+                val mimeType = if (mimeCol >= 0 && !cursor.isNull(mimeCol)) cursor.getString(mimeCol) else ""
+                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
 
                 if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
                     if (!name.startsWith(".")) {
@@ -985,6 +985,69 @@ private fun scanTreeUri(
         }
     }
 }
+
+internal fun canonicalKeyForUri(uri: Uri): String {
+    if (uri.scheme.equals("file", ignoreCase = true)) {
+        val path = uri.path
+        if (!path.isNullOrBlank()) {
+            val canonical = runCatching { File(path).canonicalPath }.getOrDefault(path)
+            return "file:$canonical"
+        }
+    }
+    if (uri.scheme.equals("content", ignoreCase = true)) {
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        if (!docId.isNullOrBlank()) {
+            val authority = uri.authority ?: "content"
+            return "$authority:$docId"
+        }
+    }
+    return uri.toString()
+}
+
+private val DestinationStackSaver = listSaver<List<AppDestination>, String>(
+    save = { stack -> stack.map { it.name } },
+    restore = { names ->
+        val restored = names.mapNotNull { name ->
+            AppDestination.entries.firstOrNull { it.name == name }
+        }
+        restored.ifEmpty { listOf(AppDestination.HOME) }
+    }
+)
+
+private val ModelTargetSaver = listSaver<ModelTarget?, Any>(
+    save = { target ->
+        if (target == null) {
+            emptyList()
+        } else {
+            listOf(
+                target.uri.toString(),
+                target.displayName,
+                target.mimeType,
+                target.sizeBytes,
+                target.folderName,
+                target.canonicalKey,
+                target.lastOpenedTimestamp,
+                target.rootFolderUri
+            )
+        }
+    },
+    restore = { items ->
+        if (items.size < 8) {
+            null
+        } else {
+            ModelTarget(
+                uri = Uri.parse(items[0] as String),
+                displayName = items[1] as String,
+                mimeType = items[2] as String,
+                sizeBytes = (items[3] as Number).toLong(),
+                folderName = items[4] as String,
+                canonicalKey = items[5] as String,
+                lastOpenedTimestamp = (items[6] as Number).toLong(),
+                rootFolderUri = items[7] as String
+            )
+        }
+    }
+)
 
 private sealed interface ActiveScreen {
     data object Canvas : ActiveScreen

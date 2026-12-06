@@ -4,9 +4,13 @@ import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -16,16 +20,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerType
@@ -45,8 +52,18 @@ import dev.qtremors.filion.canvas.model.CanvasStylusPoint
 import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.state.CanvasState
+import dev.qtremors.filion.canvas.state.strokeHitsPoint
 import dev.qtremors.filion.settings.CanvasHapticsLevel
 import kotlin.math.roundToInt
+
+private enum class CanvasGestureMode {
+    NONE,
+    PAN_ZOOM,
+    DRAW,
+    ERASE,
+    TAP_TEXT,
+    TAP_EYEDROPPER
+}
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -64,15 +81,13 @@ fun CanvasViewport(
     val haptic = LocalHapticFeedback.current
     var eraserTouchPoint by remember { mutableStateOf<Offset?>(null) }
     var stylusHoverPoint by remember { mutableStateOf<Offset?>(null) }
-    var lastHapticPos by remember { mutableStateOf(Offset.Zero) }
-    var accumulatedDistance by remember { mutableFloatStateOf(0f) }
     var stylusButtonHeld by remember { mutableStateOf(false) }
     var lastStylusTilt by remember { mutableFloatStateOf(0f) }
     var lastStylusOrientation by remember { mutableFloatStateOf(0f) }
     var isStylusEraserTipActive by remember { mutableStateOf(false) }
     val strokePathCache = remember(state) { CanvasStrokePathCache() }
 
-    androidx.compose.runtime.LaunchedEffect(state.strokes) {
+    LaunchedEffect(state.strokes) {
         if (state.strokes.isEmpty()) {
             strokePathCache.clear()
         } else {
@@ -81,6 +96,13 @@ fun CanvasViewport(
     }
 
     val effectiveBgColor = state.customBackgroundColor ?: surfaceColor
+
+    val latestStylusOnly by rememberUpdatedState(stylusOnlyMode)
+    val latestHapticsLevel by rememberUpdatedState(hapticsLevel)
+    val latestBgColor by rememberUpdatedState(effectiveBgColor)
+    val latestOnTapEmptyForText by rememberUpdatedState(onTapEmptyForText)
+    val latestOnEyedropperPickColor by rememberUpdatedState(onEyedropperPickColor)
+    val latestOnStylusButtonPressed by rememberUpdatedState(onStylusButtonPressed)
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(
@@ -96,8 +118,8 @@ fun CanvasViewport(
                         val isButtonDown = CanvasStylusHelper.isStylusButtonPressed(event)
                         if (isButtonDown && !stylusButtonHeld) {
                             stylusButtonHeld = true
-                            CanvasHaptics.performTap(haptic, hapticsLevel)
-                            onStylusButtonPressed()
+                            CanvasHaptics.performTap(haptic, latestHapticsLevel)
+                            latestOnStylusButtonPressed()
                         } else if (!isButtonDown) {
                             stylusButtonHeld = false
                         }
@@ -120,178 +142,141 @@ fun CanvasViewport(
                     }
                     false
                 }
-                // Centroid-anchored multi-touch pinch-to-zoom and pan
-                .pointerInput(state.activeTool, stylusOnlyMode) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val allowPanWithoutZoom = state.activeTool == CanvasTool.HAND || stylusOnlyMode
-                        if (zoom != 1f || allowPanWithoutZoom) {
-                            state.applyViewportTransform(
-                                centroid = centroid,
-                                pan = pan,
-                                zoom = zoom
-                            )
+                // Single unified gesture recognizer: handles 2-finger pinch/zoom, Stylus-Only finger pan,
+                // hardware eraser tip without stray dots, batched undo erasing, and world-accurate eyedropper
+                .pointerInput(state) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val firstDown = awaitFirstDown(requireUnconsumed = false)
+                        val downPos = firstDown.position
+                        val isStylusPtr = firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser
+                        val isHardwareEraser = firstDown.type == PointerType.Eraser || isStylusEraserTipActive
+                        val tool = state.activeTool
+
+                        var mode = when {
+                            tool == CanvasTool.HAND -> CanvasGestureMode.PAN_ZOOM
+                            latestStylusOnly && !isStylusPtr -> CanvasGestureMode.PAN_ZOOM
+                            isHardwareEraser || tool == CanvasTool.ERASER -> CanvasGestureMode.ERASE
+                            tool == CanvasTool.TEXT -> CanvasGestureMode.TAP_TEXT
+                            tool == CanvasTool.EYEDROPPER -> CanvasGestureMode.TAP_EYEDROPPER
+                            else -> CanvasGestureMode.DRAW
                         }
-                    }
-                }
-                .then(
-                    when (state.activeTool) {
-                        CanvasTool.HAND -> Modifier
-                        CanvasTool.ERASER -> {
-                            Modifier.pointerInput(
-                                state.zoomScale,
-                                state.panOffset,
-                                state.eraserRadius,
-                                hapticsLevel,
-                                stylusOnlyMode
-                            ) {
-                                detectDragGestures(
-                                    onDragStart = { screenOffset ->
-                                        state.closePanels()
-                                        state.isActivelyDrawing = true
-                                        eraserTouchPoint = screenOffset
-                                        lastHapticPos = screenOffset
-                                        accumulatedDistance = 0f
-                                        val world = (screenOffset - state.panOffset) / state.zoomScale
-                                        val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
-                                        if (state.eraseStrokesAt(world, radius = worldRadius)) {
-                                            CanvasHaptics.performEraseHit(haptic, hapticsLevel)
+
+                        var movedBeyondSlop = false
+                        var lastHapticPos = downPos
+                        var accumulatedDistance = 0f
+                        var activeDrawStarted = false
+
+                        fun screenToWorld(pos: Offset): Offset = (pos - state.panOffset) / state.zoomScale
+
+                        if (mode == CanvasGestureMode.ERASE) {
+                            state.closePanels()
+                            state.isActivelyDrawing = true
+                            state.beginEraseSession()
+                            eraserTouchPoint = downPos
+                            val world = screenToWorld(downPos)
+                            val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
+                            if (state.eraseStrokesAt(world, radius = worldRadius)) {
+                                CanvasHaptics.performEraseHit(haptic, latestHapticsLevel)
+                            }
+                            firstDown.consume()
+                        } else if (mode == CanvasGestureMode.DRAW) {
+                            state.closePanels()
+                            firstDown.consume()
+                        }
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+
+                                // Multi-touch always switches cleanly to pinch-to-zoom / pan
+                                if (pressed.size >= 2) {
+                                    if (mode == CanvasGestureMode.DRAW) {
+                                        state.cancelCurrentStroke()
+                                        activeDrawStarted = false
+                                    } else if (mode == CanvasGestureMode.ERASE) {
+                                        state.endEraseSession()
+                                        state.isActivelyDrawing = false
+                                        eraserTouchPoint = null
+                                    }
+                                    mode = CanvasGestureMode.PAN_ZOOM
+                                    val centroid = event.calculateCentroid(useCurrent = true)
+                                    val pan = event.calculatePan()
+                                    val zoom = event.calculateZoom()
+                                    if (centroid != Offset.Unspecified && (pan != Offset.Zero || zoom != 1f)) {
+                                        state.applyViewportTransform(centroid = centroid, pan = pan, zoom = zoom)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                    continue
+                                }
+
+                                val change = pressed.first()
+                                val pos = change.position
+                                if (!movedBeyondSlop && (pos - downPos).getDistance() > touchSlop) {
+                                    movedBeyondSlop = true
+                                }
+
+                                when (mode) {
+                                    CanvasGestureMode.PAN_ZOOM -> {
+                                        val pan = event.calculatePan()
+                                        if (pan != Offset.Zero) {
+                                            state.applyViewportTransform(centroid = pos, pan = pan, zoom = 1f)
                                         }
-                                    },
-                                    onDrag = { change, _ ->
-                                        val isStylusPointer = change.type == PointerType.Stylus ||
-                                            change.type == PointerType.Eraser
-                                        if (stylusOnlyMode && !isStylusPointer) return@detectDragGestures
                                         change.consume()
-                                        eraserTouchPoint = change.position
-                                        val dist = (change.position - lastHapticPos).getDistance()
+                                    }
+
+                                    CanvasGestureMode.ERASE -> {
+                                        change.consume()
+                                        eraserTouchPoint = pos
+                                        val dist = (pos - lastHapticPos).getDistance()
                                         accumulatedDistance += dist
-                                        lastHapticPos = change.position
-                                        val world = (change.position - state.panOffset) / state.zoomScale
+                                        lastHapticPos = pos
+                                        val world = screenToWorld(pos)
                                         val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
                                         if (state.eraseStrokesAt(world, radius = worldRadius)) {
-                                            CanvasHaptics.performEraseHit(haptic, hapticsLevel)
+                                            CanvasHaptics.performEraseHit(haptic, latestHapticsLevel)
                                             accumulatedDistance = 0f
                                         } else if (accumulatedDistance >= 40f) {
-                                            CanvasHaptics.performStrokeTick(haptic, hapticsLevel)
+                                            CanvasHaptics.performStrokeTick(haptic, latestHapticsLevel)
                                             accumulatedDistance = 0f
                                         }
-                                    },
-                                    onDragEnd = {
-                                        state.isActivelyDrawing = false
-                                        eraserTouchPoint = null
-                                    },
-                                    onDragCancel = {
-                                        state.isActivelyDrawing = false
-                                        eraserTouchPoint = null
                                     }
-                                )
-                            }
-                        }
-                        CanvasTool.TEXT -> {
-                            Modifier.pointerInput(state.zoomScale, state.panOffset, hapticsLevel) {
-                                detectTapGestures { screenOffset ->
-                                    val world = (screenOffset - state.panOffset) / state.zoomScale
-                                    state.selectedTextId = null
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                                    onTapEmptyForText(world)
-                                }
-                            }
-                        }
-                        CanvasTool.EYEDROPPER -> {
-                            Modifier.pointerInput(
-                                state.zoomScale,
-                                state.panOffset,
-                                state.strokes,
-                                state.underlayImage,
-                                effectiveBgColor,
-                                hapticsLevel
-                            ) {
-                                detectTapGestures { screenOffset ->
-                                    val world = (screenOffset - state.panOffset) / state.zoomScale
-                                    val hitRadius = 24.dp.toPx() / state.zoomScale
-                                    val hitRadiusSq = hitRadius * hitRadius
-                                    val strokeHit = state.strokes.lastOrNull { stroke ->
-                                        stroke.points.any { pt ->
-                                            val dx = pt.x - world.x
-                                            val dy = pt.y - world.y
-                                            dx * dx + dy * dy <= hitRadiusSq
-                                        }
-                                    }
-                                    val sampled = when {
-                                        strokeHit != null -> strokeHit.color
-                                        state.underlayImage != null && size.width > 0 && size.height > 0 -> {
-                                            val bmp = state.underlayImage!!.bitmap
-                                            val bx = ((screenOffset.x / size.width.toFloat()) * bmp.width)
-                                                .roundToInt().coerceIn(0, bmp.width - 1)
-                                            val by = ((screenOffset.y / size.height.toFloat()) * bmp.height)
-                                                .roundToInt().coerceIn(0, bmp.height - 1)
-                                            Color(bmp.getPixel(bx, by))
-                                        }
-                                        else -> effectiveBgColor
-                                    }
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
-                                    onEyedropperPickColor(sampled)
-                                }
-                            }
-                        }
-                        CanvasTool.PEN, CanvasTool.HIGHLIGHTER, CanvasTool.ARROW, CanvasTool.SHAPE -> {
-                            Modifier.pointerInput(
-                                state.activeTool,
-                                state.zoomScale,
-                                state.panOffset,
-                                hapticsLevel,
-                                stylusOnlyMode
-                            ) {
-                                detectDragGestures(
-                                    onDragStart = { screenOffset ->
-                                        if (stylusOnlyMode && !isStylusEraserTipActive && stylusHoverPoint == null) {
-                                            // Defer stroke start until pointer type is confirmed on first drag event
-                                            state.cancelCurrentStroke()
-                                        }
-                                        val world = (screenOffset - state.panOffset) / state.zoomScale
-                                        state.closePanels()
-                                        lastHapticPos = screenOffset
-                                        accumulatedDistance = 0f
-                                        if (!stylusOnlyMode) {
-                                            state.isActivelyDrawing = true
-                                            state.activeStrokePoints = listOf(world)
-                                            state.activeStylusPoints = emptyList()
-                                            state.isCurrentStrokeStylus = false
-                                            CanvasHaptics.performTap(haptic, hapticsLevel)
-                                        }
-                                    },
-                                    onDrag = { change, _ ->
-                                        val isStylusPointer = change.type == PointerType.Stylus ||
-                                            change.type == PointerType.Eraser
-                                        if (stylusOnlyMode && !isStylusPointer) {
-                                            return@detectDragGestures
-                                        }
+
+                                    CanvasGestureMode.DRAW -> {
                                         change.consume()
+                                        val ptrIsStylus = change.type == PointerType.Stylus || change.type == PointerType.Eraser
+                                        if (latestStylusOnly && !ptrIsStylus) continue
 
-                                        val world = (change.position - state.panOffset) / state.zoomScale
-
-                                        // Hardware stylus eraser tip erases directly without switching active tool
-                                        if (change.type == PointerType.Eraser || isStylusEraserTipActive) {
+                                        if (!activeDrawStarted) {
+                                            activeDrawStarted = true
                                             state.isActivelyDrawing = true
-                                            eraserTouchPoint = change.position
-                                            val worldRadius = state.eraserRadius.dp.toPx() / state.zoomScale
-                                            if (state.eraseStrokesAt(world, radius = worldRadius)) {
-                                                CanvasHaptics.performEraseHit(haptic, hapticsLevel)
+                                            val startWorld = screenToWorld(downPos)
+                                            state.activeStrokePoints = listOf(startWorld)
+                                            state.isCurrentStrokeStylus = ptrIsStylus
+                                            state.activeStylusPoints = if (ptrIsStylus) {
+                                                listOf(
+                                                    CanvasStylusPoint(
+                                                        offset = startWorld,
+                                                        pressure = firstDown.pressure.coerceIn(0f, 1f),
+                                                        tilt = lastStylusTilt,
+                                                        orientation = lastStylusOrientation
+                                                    )
+                                                )
+                                            } else {
+                                                emptyList()
                                             }
-                                            return@detectDragGestures
+                                            CanvasHaptics.performTap(haptic, latestHapticsLevel)
                                         }
 
-                                        if (!state.isActivelyDrawing) {
-                                            state.isActivelyDrawing = true
-                                            CanvasHaptics.performTap(haptic, hapticsLevel)
-                                        }
-
-                                        val dist = (change.position - lastHapticPos).getDistance()
+                                        val world = screenToWorld(pos)
+                                        val dist = (pos - lastHapticPos).getDistance()
                                         accumulatedDistance += dist
-                                        lastHapticPos = change.position
+                                        lastHapticPos = pos
                                         if (accumulatedDistance >= 36f) {
                                             accumulatedDistance = 0f
-                                            CanvasHaptics.performStrokeTick(haptic, hapticsLevel)
+                                            CanvasHaptics.performStrokeTick(haptic, latestHapticsLevel)
                                         }
 
                                         if (state.activeTool == CanvasTool.ARROW || state.activeTool == CanvasTool.SHAPE) {
@@ -299,36 +284,96 @@ fun CanvasViewport(
                                             state.activeStrokePoints = listOf(start, world)
                                         } else {
                                             state.activeStrokePoints = state.activeStrokePoints + world
-                                            if (isStylusPointer) {
+                                            if (ptrIsStylus) {
                                                 state.isCurrentStrokeStylus = true
-                                                val sample = CanvasStylusPoint(
+                                                state.activeStylusPoints = state.activeStylusPoints + CanvasStylusPoint(
                                                     offset = world,
                                                     pressure = change.pressure.coerceIn(0f, 1f),
                                                     tilt = lastStylusTilt,
                                                     orientation = lastStylusOrientation
                                                 )
-                                                state.activeStylusPoints = state.activeStylusPoints + sample
                                             }
                                         }
-                                    },
-                                    onDragEnd = {
-                                        eraserTouchPoint = null
-                                        if (state.activeStrokePoints.isNotEmpty()) {
-                                            state.commitCurrentStroke()
-                                            CanvasHaptics.performTap(haptic, hapticsLevel)
-                                        } else {
-                                            state.cancelCurrentStroke()
+                                    }
+
+                                    CanvasGestureMode.TAP_TEXT,
+                                    CanvasGestureMode.TAP_EYEDROPPER,
+                                    CanvasGestureMode.NONE -> Unit
+                                }
+                            }
+
+                            when (mode) {
+                                CanvasGestureMode.DRAW -> {
+                                    if (!activeDrawStarted && !movedBeyondSlop &&
+                                        state.activeTool != CanvasTool.ARROW &&
+                                        state.activeTool != CanvasTool.SHAPE
+                                    ) {
+                                        // Single tap with Pen/Highlighter drops a crisp dot
+                                        val world = screenToWorld(downPos)
+                                        state.activeStrokePoints = listOf(world)
+                                        state.isCurrentStrokeStylus = isStylusPtr
+                                        if (isStylusPtr) {
+                                            state.activeStylusPoints = listOf(
+                                                CanvasStylusPoint(
+                                                    offset = world,
+                                                    pressure = firstDown.pressure.coerceIn(0f, 1f),
+                                                    tilt = lastStylusTilt,
+                                                    orientation = lastStylusOrientation
+                                                )
+                                            )
                                         }
-                                    },
-                                    onDragCancel = {
-                                        eraserTouchPoint = null
+                                    }
+                                    if (state.activeStrokePoints.isNotEmpty()) {
+                                        state.commitCurrentStroke()
+                                        CanvasHaptics.performTap(haptic, latestHapticsLevel)
+                                    } else {
                                         state.cancelCurrentStroke()
                                     }
-                                )
+                                }
+
+                                CanvasGestureMode.ERASE -> {
+                                    state.endEraseSession()
+                                    state.isActivelyDrawing = false
+                                    eraserTouchPoint = null
+                                }
+
+                                CanvasGestureMode.TAP_TEXT -> {
+                                    if (!movedBeyondSlop) {
+                                        val world = screenToWorld(downPos)
+                                        state.selectedTextId = null
+                                        CanvasHaptics.performTap(haptic, latestHapticsLevel)
+                                        latestOnTapEmptyForText(world)
+                                    }
+                                }
+
+                                CanvasGestureMode.TAP_EYEDROPPER -> {
+                                    if (!movedBeyondSlop) {
+                                        val world = screenToWorld(downPos)
+                                        val sampled = sampleColorAtWorldPoint(
+                                            state = state,
+                                            world = world,
+                                            hitRadiusWorld = 24.dp.toPx() / state.zoomScale,
+                                            effectiveBgColor = latestBgColor
+                                        )
+                                        CanvasHaptics.performTap(haptic, latestHapticsLevel)
+                                        latestOnEyedropperPickColor(sampled)
+                                    }
+                                }
+
+                                CanvasGestureMode.PAN_ZOOM,
+                                CanvasGestureMode.NONE -> Unit
+                            }
+                        } finally {
+                            if (mode == CanvasGestureMode.ERASE) {
+                                state.endEraseSession()
+                                state.isActivelyDrawing = false
+                                eraserTouchPoint = null
+                            } else if (mode == CanvasGestureMode.DRAW && state.isActivelyDrawing) {
+                                state.cancelCurrentStroke()
                             }
                         }
                     }
-                )
+                }
         ) {
             // Draw background (pattern + custom/theme color)
             with(CanvasBackgroundRenderer) {
@@ -347,11 +392,13 @@ fun CanvasViewport(
                 scale(state.zoomScale, state.zoomScale, Offset.Zero)
             }) {
                 state.underlayImage?.let { underlay ->
-                    drawImage(
-                        image = underlay.bitmap.asImageBitmap(),
-                        topLeft = underlay.position,
-                        alpha = underlay.alpha
-                    )
+                    if (!underlay.bitmap.isRecycled) {
+                        drawImage(
+                            image = underlay.bitmap.asImageBitmap(),
+                            topLeft = underlay.position,
+                            alpha = underlay.alpha
+                        )
+                    }
                 }
 
                 for (stroke in state.strokes) {
@@ -422,6 +469,9 @@ fun CanvasViewport(
         }
 
         // Render interactive text items with unconstrained width and single-undo drag
+        val allowTextInteraction = state.activeTool != CanvasTool.EYEDROPPER &&
+            state.activeTool != CanvasTool.ERASER &&
+            state.activeTool != CanvasTool.HAND
         for (textItem in state.textItems) {
             val isSelected = state.selectedTextId == textItem.id
             val screenX = (textItem.position.x * state.zoomScale + state.panOffset.x).roundToInt()
@@ -443,39 +493,46 @@ fun CanvasViewport(
                             Modifier.padding(4.dp)
                         }
                     )
-                    .pointerInput(textItem.id, state.zoomScale, state.panOffset) {
-                        detectTapGestures {
-                            state.selectedTextId = textItem.id
-                            state.activeTool = CanvasTool.TEXT
+                    .then(
+                        if (allowTextInteraction) {
+                            Modifier
+                                .pointerInput(textItem.id) {
+                                    detectTapGestures {
+                                        state.selectedTextId = textItem.id
+                                        state.activeTool = CanvasTool.TEXT
+                                    }
+                                }
+                                .pointerInput(textItem.id) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            dragOrigin = state.textItems.find { it.id == textItem.id }
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val current = state.textItems.find { it.id == textItem.id } ?: return@detectDragGestures
+                                            val worldDelta = dragAmount / state.zoomScale
+                                            state.moveTextPreview(textItem.id, current.position + worldDelta)
+                                        },
+                                        onDragEnd = {
+                                            val origin = dragOrigin
+                                            if (origin != null) {
+                                                state.commitTextMove(textItem.id, origin)
+                                            }
+                                            dragOrigin = null
+                                        },
+                                        onDragCancel = {
+                                            val origin = dragOrigin
+                                            if (origin != null) {
+                                                state.moveTextPreview(textItem.id, origin.position)
+                                            }
+                                            dragOrigin = null
+                                        }
+                                    )
+                                }
+                        } else {
+                            Modifier
                         }
-                    }
-                    .pointerInput(textItem.id, state.zoomScale, state.panOffset) {
-                        detectDragGestures(
-                            onDragStart = {
-                                dragOrigin = state.textItems.find { it.id == textItem.id }
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val current = state.textItems.find { it.id == textItem.id } ?: return@detectDragGestures
-                                val worldDelta = dragAmount / state.zoomScale
-                                state.moveTextPreview(textItem.id, current.position + worldDelta)
-                            },
-                            onDragEnd = {
-                                val origin = dragOrigin
-                                if (origin != null) {
-                                    state.commitTextMove(textItem.id, origin)
-                                }
-                                dragOrigin = null
-                            },
-                            onDragCancel = {
-                                val origin = dragOrigin
-                                if (origin != null) {
-                                    state.moveTextPreview(textItem.id, origin.position)
-                                }
-                                dragOrigin = null
-                            }
-                        )
-                    }
+                    )
             ) {
                 Text(
                     text = textItem.text,
@@ -492,4 +549,48 @@ fun CanvasViewport(
             }
         }
     }
+}
+
+/**
+ * Samples the visible color at a world-space point, checking text items, committed strokes
+ * (including shapes & arrows in top-to-bottom Z-order), alpha-blended underlay pixels in world
+ * coordinates, and finally the active canvas background.
+ */
+internal fun sampleColorAtWorldPoint(
+    state: CanvasState,
+    world: Offset,
+    hitRadiusWorld: Float,
+    effectiveBgColor: Color
+): Color {
+    // 1. Check text items in reverse Z-order
+    val textHit = state.textItems.lastOrNull { item ->
+        val approxWidth = (item.text.length.coerceAtLeast(1) * item.fontSizeSp * 1.4f).coerceAtLeast(48f)
+        val approxHeight = (item.fontSizeSp * 2.4f).coerceAtLeast(36f)
+        world.x in (item.position.x - 8f)..(item.position.x + approxWidth) &&
+            world.y in (item.position.y - 8f)..(item.position.y + approxHeight)
+    }
+    if (textHit != null) return textHit.color
+
+    // 2. Check strokes (freehand, highlighter, arrows, rectangles, circles, triangles) in reverse Z-order
+    val strokeHit = state.strokes.lastOrNull { stroke ->
+        strokeHitsPoint(stroke, world, hitRadiusWorld)
+    }
+    if (strokeHit != null) return strokeHit.color
+
+    // 3. Check underlay image in world coordinates and composite pixel alpha over background
+    val underlay = state.underlayImage
+    if (underlay != null && !underlay.bitmap.isRecycled) {
+        val bmp = underlay.bitmap
+        val bx = (world.x - underlay.position.x).roundToInt()
+        val by = (world.y - underlay.position.y).roundToInt()
+        if (bx in 0 until bmp.width && by in 0 until bmp.height) {
+            val rawColor = Color(bmp.getPixel(bx, by))
+            val effectiveAlpha = (rawColor.alpha * underlay.alpha).coerceIn(0f, 1f)
+            if (effectiveAlpha > 0.02f) {
+                return rawColor.copy(alpha = effectiveAlpha).compositeOver(effectiveBgColor)
+            }
+        }
+    }
+
+    return effectiveBgColor
 }

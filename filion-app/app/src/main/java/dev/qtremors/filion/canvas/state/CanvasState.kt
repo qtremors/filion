@@ -76,6 +76,9 @@ class CanvasState(
     var showAddTextDialog by mutableStateOf(false)
 
     private var preStylusEraserTool: CanvasTool = CanvasTool.PEN
+    private var eraseSessionActive = false
+    private var eraseSessionOriginalIndices: Map<Long, Int> = emptyMap()
+    private val eraseSessionRemoved = mutableListOf<Pair<Int, CanvasStroke>>()
 
     var onChangeListener: (() -> Unit)? = null
 
@@ -142,37 +145,55 @@ class CanvasState(
         isCurrentStrokeStylus = false
     }
 
-    fun eraseStrokesAt(worldPoint: Offset, radius: Float = eraserRadius): Boolean {
-        val radiusSquared = radius * radius
-        val removed = strokes.filter { stroke ->
-            if (stroke.points.any { pt ->
-                val dx = pt.x - worldPoint.x
-                val dy = pt.y - worldPoint.y
-                (dx * dx + dy * dy) <= radiusSquared
-            }) {
-                true
-            } else if (stroke.points.size >= 2) {
-                stroke.points.zipWithNext().any { (p1, p2) ->
-                    val segX = p2.x - p1.x
-                    val segY = p2.y - p1.y
-                    val segLenSq = segX * segX + segY * segY
-                    if (segLenSq == 0f) false
-                    else {
-                        val t = (((worldPoint.x - p1.x) * segX + (worldPoint.y - p1.y) * segY) / segLenSq).coerceIn(0f, 1f)
-                        val projX = p1.x + t * segX
-                        val projY = p1.y + t * segY
-                        val dx = worldPoint.x - projX
-                        val dy = worldPoint.y - projY
-                        (dx * dx + dy * dy) <= radiusSquared
-                    }
-                }
-            } else false
-        }
-        if (removed.isNotEmpty()) {
-            val removedIds = removed.map { it.id }.toSet()
-            strokes = strokes.filterNot { it.id in removedIds }
-            history.record(CanvasAction.RemoveStrokes(removed))
+    fun beginEraseSession() {
+        eraseSessionActive = true
+        eraseSessionOriginalIndices = strokes.withIndex().associate { it.value.id to it.index }
+        eraseSessionRemoved.clear()
+    }
+
+    fun endEraseSession() {
+        if (!eraseSessionActive) return
+        eraseSessionActive = false
+        eraseSessionOriginalIndices = emptyMap()
+        if (eraseSessionRemoved.isNotEmpty()) {
+            val ordered = eraseSessionRemoved.toList()
+            eraseSessionRemoved.clear()
+            history.record(
+                CanvasAction.RemoveStrokes(
+                    removed = ordered.map { it.second },
+                    removedIndices = ordered.map { it.first }
+                )
+            )
             notifyChanged()
+        }
+    }
+
+    fun eraseStrokesAt(worldPoint: Offset, radius: Float = eraserRadius): Boolean {
+        val removedEntries = mutableListOf<Pair<Int, CanvasStroke>>()
+        strokes.forEachIndexed { idx, stroke ->
+            if (strokeHitsPoint(stroke, worldPoint, radius)) {
+                val origIdx = if (eraseSessionActive) {
+                    eraseSessionOriginalIndices[stroke.id] ?: idx
+                } else {
+                    idx
+                }
+                removedEntries.add(origIdx to stroke)
+            }
+        }
+        if (removedEntries.isNotEmpty()) {
+            val removedIds = removedEntries.mapTo(HashSet(removedEntries.size)) { it.second.id }
+            strokes = strokes.filterNot { it.id in removedIds }
+            if (eraseSessionActive) {
+                eraseSessionRemoved.addAll(removedEntries)
+            } else {
+                history.record(
+                    CanvasAction.RemoveStrokes(
+                        removed = removedEntries.map { it.second },
+                        removedIndices = removedEntries.map { it.first }
+                    )
+                )
+                notifyChanged()
+            }
             return true
         }
         return false
@@ -204,6 +225,20 @@ class CanvasState(
         }
     }
 
+    fun previewTextFontSize(id: Long, fontSizeSp: Float) {
+        textItems = textItems.map { item ->
+            if (item.id == id) item.copy(fontSizeSp = fontSizeSp) else item
+        }
+    }
+
+    fun commitTextEdit(id: Long, originalItem: CanvasTextItem) {
+        val current = textItems.find { it.id == id } ?: return
+        if (current != originalItem) {
+            history.record(CanvasAction.EditText(originalItem, current))
+            notifyChanged()
+        }
+    }
+
     fun commitTextMove(id: Long, originalItem: CanvasTextItem) {
         val current = textItems.find { it.id == id } ?: return
         if (current.position != originalItem.position) {
@@ -225,6 +260,19 @@ class CanvasState(
         underlayImage = image
         history.record(CanvasAction.SetUnderlay(old, image))
         notifyChanged()
+    }
+
+    fun previewUnderlayAlpha(alpha: Float) {
+        val current = underlayImage ?: return
+        underlayImage = current.copy(alpha = alpha.coerceIn(0.1f, 1f))
+    }
+
+    fun commitUnderlayChange(original: CanvasUnderlayImage?) {
+        val current = underlayImage
+        if (current != original) {
+            history.record(CanvasAction.SetUnderlay(original, current))
+            notifyChanged()
+        }
     }
 
     fun setUnderlayAlpha(alpha: Float) {
@@ -302,6 +350,7 @@ class CanvasState(
         strokes = result.strokes
         textItems = result.texts
         underlayImage = result.underlayImage
+        result.isToneInverted?.let { isToneInverted = it }
         notifyChanged()
     }
 
@@ -310,6 +359,7 @@ class CanvasState(
         strokes = result.strokes
         textItems = result.texts
         underlayImage = result.underlayImage
+        result.isToneInverted?.let { isToneInverted = it }
         notifyChanged()
     }
 
@@ -352,14 +402,30 @@ class CanvasState(
     }
 
     fun invertTones() {
-        isToneInverted = !isToneInverted
-        strokes = strokes.map { stroke ->
+        val oldStrokes = strokes
+        val oldTexts = textItems
+        val oldInverted = isToneInverted
+        val newInverted = !oldInverted
+        val newStrokes = oldStrokes.map { stroke ->
             stroke.copy(color = invertToneIfMonochrome(stroke.color))
         }
-        textItems = textItems.map { item ->
+        val newTexts = oldTexts.map { item ->
             item.copy(color = invertToneIfMonochrome(item.color))
         }
+        isToneInverted = newInverted
+        strokes = newStrokes
+        textItems = newTexts
         activeColor = invertToneIfMonochrome(activeColor)
+        history.record(
+            CanvasAction.InvertTones(
+                oldStrokes = oldStrokes,
+                newStrokes = newStrokes,
+                oldTexts = oldTexts,
+                newTexts = newTexts,
+                oldInverted = oldInverted,
+                newInverted = newInverted
+            )
+        )
         notifyChanged()
     }
 
@@ -379,4 +445,111 @@ class CanvasState(
         const val MIN_ZOOM = 0.25f
         const val MAX_ZOOM = 6f
     }
+}
+
+private fun pointToSegmentDistSq(pt: Offset, a: Offset, b: Offset): Float {
+    val segX = b.x - a.x
+    val segY = b.y - a.y
+    val segLenSq = segX * segX + segY * segY
+    if (segLenSq <= 1e-6f) {
+        val dx = pt.x - a.x
+        val dy = pt.y - a.y
+        return dx * dx + dy * dy
+    }
+    val t = (((pt.x - a.x) * segX + (pt.y - a.y) * segY) / segLenSq).coerceIn(0f, 1f)
+    val projX = a.x + t * segX
+    val projY = a.y + t * segY
+    val dx = pt.x - projX
+    val dy = pt.y - projY
+    return dx * dx + dy * dy
+}
+
+private fun pointInTriangle(p: Offset, a: Offset, b: Offset, c: Offset): Boolean {
+    fun sign(p1: Offset, p2: Offset, p3: Offset): Float =
+        (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y)
+    val d1 = sign(p, a, b)
+    val d2 = sign(p, b, c)
+    val d3 = sign(p, c, a)
+    val hasNeg = (d1 < 0f) || (d2 < 0f) || (d3 < 0f)
+    val hasPos = (d1 > 0f) || (d2 > 0f) || (d3 > 0f)
+    return !(hasNeg && hasPos)
+}
+
+/**
+ * Accurate hit-test for all canvas stroke kinds (freehand, highlighter, arrows, lines,
+ * rectangles, circles, and triangles — both outline and filled).
+ */
+internal fun strokeHitsPoint(stroke: CanvasStroke, worldPoint: Offset, radius: Float): Boolean {
+    if (stroke.points.isEmpty()) return false
+    val halfStroke = (if (stroke.tool == CanvasTool.HIGHLIGHTER) stroke.strokeWidth * 1.25f else stroke.strokeWidth * 0.5f)
+    val effectiveRadius = radius + halfStroke
+    val radiusSq = effectiveRadius * effectiveRadius
+
+    if (stroke.tool == CanvasTool.SHAPE && stroke.points.size >= 2) {
+        val start = stroke.points.first()
+        val end = stroke.points.last()
+        return when (stroke.shapeType) {
+            CanvasShapeType.LINE -> pointToSegmentDistSq(worldPoint, start, end) <= radiusSq
+            CanvasShapeType.RECTANGLE -> {
+                val left = minOf(start.x, end.x)
+                val right = maxOf(start.x, end.x)
+                val top = minOf(start.y, end.y)
+                val bottom = maxOf(start.y, end.y)
+                if (stroke.isFilled &&
+                    worldPoint.x in (left - radius)..(right + radius) &&
+                    worldPoint.y in (top - radius)..(bottom + radius)
+                ) {
+                    true
+                } else {
+                    val tl = Offset(left, top)
+                    val tr = Offset(right, top)
+                    val br = Offset(right, bottom)
+                    val bl = Offset(left, bottom)
+                    pointToSegmentDistSq(worldPoint, tl, tr) <= radiusSq ||
+                        pointToSegmentDistSq(worldPoint, tr, br) <= radiusSq ||
+                        pointToSegmentDistSq(worldPoint, br, bl) <= radiusSq ||
+                        pointToSegmentDistSq(worldPoint, bl, tl) <= radiusSq
+                }
+            }
+            CanvasShapeType.CIRCLE -> {
+                val r = kotlin.math.hypot(end.x - start.x, end.y - start.y)
+                val dist = kotlin.math.hypot(worldPoint.x - start.x, worldPoint.y - start.y)
+                if (stroke.isFilled) {
+                    dist <= r + effectiveRadius
+                } else {
+                    kotlin.math.abs(dist - r) <= effectiveRadius
+                }
+            }
+            CanvasShapeType.TRIANGLE -> {
+                val left = minOf(start.x, end.x)
+                val right = maxOf(start.x, end.x)
+                val top = minOf(start.y, end.y)
+                val bottom = maxOf(start.y, end.y)
+                val apex = Offset((left + right) / 2f, top)
+                val bl = Offset(left, bottom)
+                val br = Offset(right, bottom)
+                (stroke.isFilled && pointInTriangle(worldPoint, apex, br, bl)) ||
+                    pointToSegmentDistSq(worldPoint, apex, br) <= radiusSq ||
+                    pointToSegmentDistSq(worldPoint, br, bl) <= radiusSq ||
+                    pointToSegmentDistSq(worldPoint, bl, apex) <= radiusSq
+            }
+        }
+    }
+
+    if (stroke.tool == CanvasTool.ARROW && stroke.points.size >= 2) {
+        return pointToSegmentDistSq(worldPoint, stroke.points.first(), stroke.points.last()) <= radiusSq
+    }
+
+    if (stroke.points.size == 1) {
+        val pt = stroke.points[0]
+        val dx = pt.x - worldPoint.x
+        val dy = pt.y - worldPoint.y
+        return (dx * dx + dy * dy) <= radiusSq
+    }
+    for (i in 0 until stroke.points.size - 1) {
+        if (pointToSegmentDistSq(worldPoint, stroke.points[i], stroke.points[i + 1]) <= radiusSq) {
+            return true
+        }
+    }
+    return false
 }

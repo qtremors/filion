@@ -124,12 +124,17 @@ object CanvasBackgroundRenderer {
         customBackgroundColor: Int? = null,
         isTransparent: Boolean = false
     ) {
+        val bgColor = customBackgroundColor ?: if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         if (!isTransparent && backgroundMode != CanvasBackgroundMode.TRANSPARENT) {
-            val bgColor = customBackgroundColor ?: if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE
             canvas.drawColor(bgColor)
         }
 
-        val patternColorInt = if (isDarkTheme) {
+        val effectiveDark = if (!isTransparent && backgroundMode != CanvasBackgroundMode.TRANSPARENT) {
+            androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) < 0.5
+        } else {
+            isDarkTheme
+        }
+        val patternColorInt = if (effectiveDark) {
             android.graphics.Color.argb(70, 255, 255, 255)
         } else {
             android.graphics.Color.argb(50, 0, 0, 0)

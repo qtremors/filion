@@ -7,7 +7,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlin.math.abs
 
@@ -21,7 +25,8 @@ fun FilionSlider(
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null
 ) {
     val clamped = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val sliderState = remember(valueRange.start, valueRange.endInclusive) {
@@ -30,6 +35,15 @@ fun FilionSlider(
             steps = 0,
             trackRange = valueRange
         )
+    }
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+    var wasDragging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(sliderState.isDragging) {
+        if (wasDragging && !sliderState.isDragging) {
+            latestOnFinished?.invoke()
+        }
+        wasDragging = sliderState.isDragging
     }
 
     LaunchedEffect(clamped) {

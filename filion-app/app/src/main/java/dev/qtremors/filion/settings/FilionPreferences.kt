@@ -264,6 +264,7 @@ class FilionPreferences(context: Context) {
         .orEmpty()
         .toSet()
 
+    @Synchronized
     fun toggleFavoriteModel(canonicalKey: String): Boolean {
         val updated = favoriteModelKeys().toMutableSet()
         val added = if (canonicalKey in updated) {
@@ -277,6 +278,7 @@ class FilionPreferences(context: Context) {
         return added
     }
 
+    @Synchronized
     fun setFavoriteModels(canonicalKeys: Collection<String>, favorite: Boolean) {
         val updated = favoriteModelKeys().toMutableSet()
         if (favorite) {
@@ -311,6 +313,7 @@ class FilionPreferences(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun createCollection(name: String, initialKeys: Set<String> = emptySet()): ModelCollection {
         val trimmed = name.trim().ifBlank { "Collection" }
         val created = ModelCollection(
@@ -324,6 +327,7 @@ class FilionPreferences(context: Context) {
         return created
     }
 
+    @Synchronized
     fun renameCollection(id: String, newName: String): List<ModelCollection> {
         val trimmed = newName.trim()
         if (trimmed.isBlank()) return modelCollections()
@@ -334,12 +338,14 @@ class FilionPreferences(context: Context) {
         return updated
     }
 
+    @Synchronized
     fun deleteCollection(id: String): List<ModelCollection> {
         val updated = modelCollections().filterNot { it.id == id }
         saveCollections(updated)
         return updated
     }
 
+    @Synchronized
     fun toggleModelInCollection(collectionId: String, canonicalKey: String): List<ModelCollection> {
         val updated = modelCollections().map { col ->
             if (col.id == collectionId) {
@@ -357,6 +363,7 @@ class FilionPreferences(context: Context) {
         return updated
     }
 
+    @Synchronized
     fun addModelsToCollection(collectionId: String, canonicalKeys: Collection<String>): List<ModelCollection> {
         val updated = modelCollections().map { col ->
             if (col.id == collectionId) {
@@ -392,6 +399,7 @@ class FilionPreferences(context: Context) {
         .let(::pruneRedundantFolders)
         .sortedBy(Uri::toString)
 
+    @Synchronized
     fun addFolder(uri: Uri): FolderAddResult {
         val current = folders()
         if (current.any { isSameFolder(it, uri) }) {
@@ -414,6 +422,7 @@ class FilionPreferences(context: Context) {
         }
     }
 
+    @Synchronized
     fun removeFolder(uri: Uri) {
         updateFolders { set ->
             set.removeAll { stored -> isSameFolder(Uri.parse(stored), uri) }
@@ -456,6 +465,7 @@ class FilionPreferences(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun addRecentModel(target: ModelTarget) {
         val current = recentModels().toMutableList()
         current.removeAll { it.canonicalKey == target.canonicalKey || it.uri.toString() == target.uri.toString() }
@@ -489,6 +499,7 @@ class FilionPreferences(context: Context) {
         }
     }
 
+    @Synchronized
     private fun removeRecentModelWhere(predicate: (ModelTarget) -> Boolean) {
         val current = recentModels().toMutableList()
         current.removeAll(predicate)
@@ -551,6 +562,7 @@ class FilionPreferences(context: Context) {
         return list
     }
 
+    @Synchronized
     fun saveCameraBookmark(canonicalKey: String, bookmark: CameraBookmark): List<CameraBookmark> {
         val current = cameraBookmarksFor(canonicalKey)
             .filterNot { it.id == bookmark.id }
@@ -561,6 +573,7 @@ class FilionPreferences(context: Context) {
         return trimmed
     }
 
+    @Synchronized
     fun removeCameraBookmark(canonicalKey: String, bookmarkId: String): List<CameraBookmark> {
         val updated = cameraBookmarksFor(canonicalKey).filterNot { it.id == bookmarkId }
         writeBookmarksFor(canonicalKey, updated)

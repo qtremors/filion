@@ -194,4 +194,30 @@ class CanvasProjectHelperTest {
         assertEquals(0.25f, s.stylusPoints[0].tilt, 0.01f)
         assertEquals(0.9f, s.stylusPoints[1].pressure, 0.01f)
     }
+
+    @Test
+    fun `serialize and deserialize json preserves underlay opacity and world position`() {
+        val bmp = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
+        val underlay = CanvasUnderlayImage(
+            bitmap = bmp,
+            position = Offset(42.5f, 88.25f),
+            alpha = 0.72f
+        )
+        val json = CanvasProjectHelper.serializeToJson(
+            strokes = emptyList(),
+            textItems = emptyList(),
+            backgroundMode = CanvasBackgroundMode.PLAIN,
+            customBackgroundColor = null,
+            isToneInverted = false,
+            hasUnderlay = true,
+            underlayImage = underlay
+        )
+
+        val restored = CanvasProjectHelper.deserializeFromJson(json, underlayBitmap = bmp)
+        val restoredUnderlay = restored.underlayImage
+        assertNotNull(restoredUnderlay)
+        assertEquals(0.72f, restoredUnderlay!!.alpha, 0.001f)
+        assertEquals(42.5f, restoredUnderlay.position.x, 0.01f)
+        assertEquals(88.25f, restoredUnderlay.position.y, 0.01f)
+    }
 }

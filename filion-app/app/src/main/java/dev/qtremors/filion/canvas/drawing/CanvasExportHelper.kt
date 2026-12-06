@@ -61,15 +61,15 @@ object CanvasExportHelper {
             isTransparent = isTransparent
         )
 
-        // Draw underlay image if present
+        // Draw underlay image at its world position to align 1:1 with committed strokes
         underlayImage?.let { underlay ->
             val bmp = underlay.bitmap
-            val srcRect = android.graphics.Rect(0, 0, bmp.width, bmp.height)
-            val dstRect = android.graphics.Rect(0, 0, safeWidth, safeHeight)
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                alpha = (underlay.alpha * 255).toInt().coerceIn(0, 255)
+            if (!bmp.isRecycled) {
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (underlay.alpha * 255).toInt().coerceIn(0, 255)
+                }
+                canvas.drawBitmap(bmp, underlay.position.x, underlay.position.y, paint)
             }
-            canvas.drawBitmap(bmp, srcRect, dstRect, paint)
         }
 
         CanvasStrokeRenderer.renderStrokesToAndroidCanvas(
@@ -179,18 +179,25 @@ object CanvasExportHelper {
     }
 
     /**
-     * Writes a rendered canvas [bitmap] into a single-page PDF document on [outputStream].
+     * Writes a rendered canvas [bitmap] into a single-page PDF document scaled to standard
+     * print page dimensions (fitting within A4 595 x 842 pt portrait or 842 x 595 pt landscape).
      */
     fun writeBitmapToPdfStream(bitmap: Bitmap, outputStream: java.io.OutputStream) {
         val document = PdfDocument()
         try {
-            val pageInfo = PdfDocument.PageInfo.Builder(
-                bitmap.width.coerceAtLeast(1),
-                bitmap.height.coerceAtLeast(1),
-                1
-            ).create()
+            val bmpW = bitmap.width.coerceAtLeast(1).toFloat()
+            val bmpH = bitmap.height.coerceAtLeast(1).toFloat()
+            val maxPageW = if (bmpW >= bmpH) 842f else 595f
+            val maxPageH = if (bmpW >= bmpH) 595f else 842f
+            val scale = minOf(maxPageW / bmpW, maxPageH / bmpH, 1f)
+            val pageW = (bmpW * scale).toInt().coerceAtLeast(1)
+            val pageH = (bmpH * scale).toInt().coerceAtLeast(1)
+
+            val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
             val page = document.startPage(pageInfo)
-            page.canvas.drawBitmap(bitmap, 0f, 0f, null)
+            val dst = android.graphics.RectF(0f, 0f, pageW.toFloat(), pageH.toFloat())
+            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+            page.canvas.drawBitmap(bitmap, null, dst, paint)
             document.finishPage(page)
             document.writeTo(outputStream)
         } finally {

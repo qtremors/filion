@@ -9,11 +9,22 @@ import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
  */
 sealed interface CanvasAction {
     data class AddStroke(val stroke: CanvasStroke) : CanvasAction
-    data class RemoveStrokes(val removed: List<CanvasStroke>) : CanvasAction
+    data class RemoveStrokes(
+        val removed: List<CanvasStroke>,
+        val removedIndices: List<Int> = emptyList()
+    ) : CanvasAction
     data class AddText(val text: CanvasTextItem) : CanvasAction
     data class RemoveText(val text: CanvasTextItem) : CanvasAction
     data class EditText(val oldItem: CanvasTextItem, val newItem: CanvasTextItem) : CanvasAction
     data class SetUnderlay(val oldImage: CanvasUnderlayImage?, val newImage: CanvasUnderlayImage?) : CanvasAction
+    data class InvertTones(
+        val oldStrokes: List<CanvasStroke>,
+        val newStrokes: List<CanvasStroke>,
+        val oldTexts: List<CanvasTextItem>,
+        val newTexts: List<CanvasTextItem>,
+        val oldInverted: Boolean,
+        val newInverted: Boolean
+    ) : CanvasAction
     data class Clear(
         val previousStrokes: List<CanvasStroke>,
         val previousTexts: List<CanvasTextItem>,
@@ -22,12 +33,13 @@ sealed interface CanvasAction {
 }
 
 /**
- * Result of a full undo/redo operation including underlay image.
+ * Result of a full undo/redo operation including underlay image and tone inversion state.
  */
 data class CanvasHistoryResult(
     val strokes: List<CanvasStroke>,
     val texts: List<CanvasTextItem>,
-    val underlayImage: CanvasUnderlayImage?
+    val underlayImage: CanvasUnderlayImage?,
+    val isToneInverted: Boolean? = null
 )
 
 /**
@@ -74,7 +86,16 @@ class CanvasHistory(private val maxCapacity: Int = 50) {
                 CanvasHistoryResult(updated, currentTexts, currentUnderlay)
             }
             is CanvasAction.RemoveStrokes -> {
-                val updated = currentStrokes + action.removed
+                val updated = if (action.removedIndices.size == action.removed.size && action.removed.isNotEmpty()) {
+                    val mutable = currentStrokes.toMutableList()
+                    val pairs = action.removedIndices.zip(action.removed).sortedBy { it.first }
+                    for ((idx, stroke) in pairs) {
+                        mutable.add(idx.coerceIn(0, mutable.size), stroke)
+                    }
+                    mutable.toList()
+                } else {
+                    currentStrokes + action.removed
+                }
                 CanvasHistoryResult(updated, currentTexts, currentUnderlay)
             }
             is CanvasAction.AddText -> {
@@ -91,6 +112,9 @@ class CanvasHistory(private val maxCapacity: Int = 50) {
             }
             is CanvasAction.SetUnderlay -> {
                 CanvasHistoryResult(currentStrokes, currentTexts, action.oldImage)
+            }
+            is CanvasAction.InvertTones -> {
+                CanvasHistoryResult(action.oldStrokes, action.oldTexts, currentUnderlay, action.oldInverted)
             }
             is CanvasAction.Clear -> {
                 CanvasHistoryResult(action.previousStrokes, action.previousTexts, action.previousUnderlay)
@@ -139,6 +163,9 @@ class CanvasHistory(private val maxCapacity: Int = 50) {
             }
             is CanvasAction.SetUnderlay -> {
                 CanvasHistoryResult(currentStrokes, currentTexts, action.newImage)
+            }
+            is CanvasAction.InvertTones -> {
+                CanvasHistoryResult(action.newStrokes, action.newTexts, currentUnderlay, action.newInverted)
             }
             is CanvasAction.Clear -> {
                 CanvasHistoryResult(emptyList(), emptyList(), null)

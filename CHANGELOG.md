@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.8
+> **Version:** 0.2.9
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.9] - 2026-12-06
+
+- Replaced the 3D Viewer Studio Lighting sliders with tactile circular controls: a 270-degree rotary Brightness dial (`35%` to `300%`) and a 360-degree top-down Light Orbit compass ring with a live directional light ray and haptic detents.
+- Rewrote `CanvasViewport` onto a single unified gesture recognizer fixing Stylus-Only finger panning, 2-finger pinch/zoom without stray pen dots or gesture restarts, hardware stylus eraser tip handling, and pixel-accurate world-space Eyedropper sampling (covering text items, shapes, arrows, and alpha-blended underlays).
+- Upgraded `CanvasCropOverlay` with interactive corner and edge resize handles, pixel-accurate aspect ratio presets, off-main-thread cropping, safe preview bitmap recycling, world-aligned underlay rendering in `CanvasExportHelper`, and print-scaled single-page PDF output.
+- Improved Canvas Undo/Redo with batched erase gestures that preserve stroke Z-order, undoable `Invert Tones`, single-step slider commit hooks (`onValueChangeFinished`) for text size and underlay opacity, underlay opacity/position persistence in `.filioncanvas` projects, luminance-adaptive dot/grid contrast, and fixed Dark-mode Theme Default checkmark tint.
+- Hardened lifecycle and storage handling in `MainActivity` and `FilionPreferences`: added `onNewIntent` for `singleTop` external opens, `rememberSaveable` navigation/viewer/selection survival across rotation, single startup `Deferred` preload without duplicate scanning, unified `canonicalKeyForUri`, persistable URI permission release on subsumed folders and evicted recents, null-safe cancellable SAF scanning, synchronized preference mutations, adaptive Grid scroll sync, and stale filter auto-clearing on Home.
+- Polished `FilionFastScrollbar` (hiding when non-scrollable, `rememberUpdatedState` + `try/finally` drag cleanup, RTL-safe clamped tooltip), live `ANIMATOR_DURATION_SCALE` observation in `FilionTheme`, Dark/OLED surface elevation progression, and `ExpressiveSwitch` unchecked contrast.
 
 ## [0.2.8] - 2026-12-06
 
