@@ -28,15 +28,38 @@ class FilionAndroidApplicationConventionsPlugin : Plugin<Project> {
 
             val verifyReleaseVersionMetadata = tasks.register("verifyReleaseVersionMetadata") {
                 group = "verification"
-                description = "Checks that the app declares explicit versionName and versionCode metadata."
+                description = "Checks that versionName, versionCode, and CHANGELOG.md stay aligned."
                 inputs.file(appBuildFile)
                 doLast {
                     val buildFileText = appBuildFile.asFile.readText()
-                    require(Regex("""versionName\s*=\s*"[^"]+"""").containsMatchIn(buildFileText)) {
-                        "app/build.gradle.kts must declare versionName."
+                    val versionNameMatch = Regex("""versionName\s*=\s*"([^"]+)"""").find(buildFileText)
+                        ?: throw GradleException("app/build.gradle.kts must declare versionName.")
+                    val versionCodeMatch = Regex("""versionCode\s*=\s*(\d+)""").find(buildFileText)
+                        ?: throw GradleException("app/build.gradle.kts must declare versionCode.")
+
+                    val versionName = versionNameMatch.groupValues[1]
+                    val versionCode = versionCodeMatch.groupValues[1].toInt()
+                    val semverParts = versionName.split('.')
+                    if (semverParts.size == 3 && semverParts.all { it.length == 1 && it[0].isDigit() }) {
+                        val expectedCode = semverParts.joinToString("").toInt()
+                        if (versionCode != expectedCode) {
+                            throw GradleException(
+                                "versionCode ($versionCode) must match versionName ($versionName -> $expectedCode)."
+                            )
+                        }
                     }
-                    require(Regex("""versionCode\s*=\s*\d+""").containsMatchIn(buildFileText)) {
-                        "app/build.gradle.kts must declare versionCode."
+
+                    val changelogFile = listOfNotNull(
+                        rootProject.projectDir.resolve("CHANGELOG.md"),
+                        rootProject.projectDir.parentFile?.resolve("CHANGELOG.md")
+                    ).firstOrNull { it.exists() }
+                    if (changelogFile != null) {
+                        val heading = "## [$versionName]"
+                        if (!changelogFile.readText().contains(heading)) {
+                            throw GradleException(
+                                "${changelogFile.name} is missing a release heading '$heading'."
+                            )
+                        }
                     }
                 }
             }
@@ -77,7 +100,7 @@ class FilionAndroidApplicationConventionsPlugin : Plugin<Project> {
                             exclude("**/build/**")
                             exclude("**/src/test/**")
                             exclude("**/src/androidTest/**")
-                            exclude("**/ui/theme/**")
+                            exclude("**/theme/**")
                         }.files.flatMap { sourceFile ->
                             val relativePath = sourceFile.relativeTo(rootProject.projectDir).invariantSeparatorsPath
                             sourceFile.readLines().mapIndexedNotNull { index, line ->
@@ -109,7 +132,11 @@ class FilionAndroidApplicationConventionsPlugin : Plugin<Project> {
             tasks.register("verifyFilionBuildConventions") {
                 group = "verification"
                 description = "Runs Filion build convention checks used for release readiness."
-                dependsOn(verifyVersionCatalogFreshness, verifyReleaseVersionMetadata)
+                dependsOn(
+                    verifyVersionCatalogFreshness,
+                    verifyReleaseVersionMetadata,
+                    rootProject.tasks.named("checkProductionStrings")
+                )
             }
         }
     }

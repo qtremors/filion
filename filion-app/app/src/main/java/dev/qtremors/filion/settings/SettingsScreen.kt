@@ -94,6 +94,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(
     themeMode: ThemeMode,
+    themeAccent: ThemeAccent,
     dynamicColor: Boolean,
     dynamicColorAvailable: Boolean,
     hapticsEnabled: Boolean,
@@ -104,6 +105,7 @@ fun SettingsScreen(
     canvasProgressiveBlur: Boolean,
     canvasStylusOnlyMode: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onThemeAccentChange: (ThemeAccent) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onHapticsEnabledChange: (Boolean) -> Unit,
     onDefaultViewerBackgroundChange: (ModelViewerBackground) -> Unit,
@@ -182,6 +184,13 @@ fun SettingsScreen(
                         ThemeModeSelector(
                             currentMode = themeMode,
                             onModeSelected = onThemeModeChange
+                        )
+                    }
+                    FilionListSurface {
+                        AccentColorSelector(
+                            currentAccent = themeAccent,
+                            dynamicColorActive = dynamicColor && dynamicColorAvailable,
+                            onAccentSelected = onThemeAccentChange
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {

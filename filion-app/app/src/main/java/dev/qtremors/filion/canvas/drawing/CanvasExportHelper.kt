@@ -179,20 +179,28 @@ object CanvasExportHelper {
     }
 
     /**
+     * Computes single-page A4 print dimensions in points (fitting within 842 x 595 pt landscape
+     * or 595 x 842 pt portrait without upscaling small bitmaps).
+     */
+    internal fun computePdfPageSize(bitmapWidth: Int, bitmapHeight: Int): Pair<Int, Int> {
+        val bmpW = bitmapWidth.coerceAtLeast(1).toFloat()
+        val bmpH = bitmapHeight.coerceAtLeast(1).toFloat()
+        val maxPageW = if (bmpW >= bmpH) 842f else 595f
+        val maxPageH = if (bmpW >= bmpH) 595f else 842f
+        val scale = minOf(maxPageW / bmpW, maxPageH / bmpH, 1f)
+        val pageW = (bmpW * scale).toInt().coerceAtLeast(1)
+        val pageH = (bmpH * scale).toInt().coerceAtLeast(1)
+        return pageW to pageH
+    }
+
+    /**
      * Writes a rendered canvas [bitmap] into a single-page PDF document scaled to standard
      * print page dimensions (fitting within A4 595 x 842 pt portrait or 842 x 595 pt landscape).
      */
     fun writeBitmapToPdfStream(bitmap: Bitmap, outputStream: java.io.OutputStream) {
         val document = PdfDocument()
         try {
-            val bmpW = bitmap.width.coerceAtLeast(1).toFloat()
-            val bmpH = bitmap.height.coerceAtLeast(1).toFloat()
-            val maxPageW = if (bmpW >= bmpH) 842f else 595f
-            val maxPageH = if (bmpW >= bmpH) 595f else 842f
-            val scale = minOf(maxPageW / bmpW, maxPageH / bmpH, 1f)
-            val pageW = (bmpW * scale).toInt().coerceAtLeast(1)
-            val pageH = (bmpH * scale).toInt().coerceAtLeast(1)
-
+            val (pageW, pageH) = computePdfPageSize(bitmap.width, bitmap.height)
             val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
             val page = document.startPage(pageInfo)
             val dst = android.graphics.RectF(0f, 0f, pageW.toFloat(), pageH.toFloat())

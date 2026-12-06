@@ -20,16 +20,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import dev.qtremors.filion.settings.ThemeAccent
 import dev.qtremors.filion.settings.ThemeMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FilionTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeAccent: ThemeAccent = ThemeAccent.COBALT,
     dynamicColor: Boolean = true,
     hapticsEnabled: Boolean = true,
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -45,24 +46,11 @@ fun FilionTheme(
 
     val dynamicColorAvailable = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val colorScheme = remember(context, themeMode, dynamicColorAvailable, effectivelyDark) {
+    val colorScheme = remember(context, themeMode, themeAccent, dynamicColorAvailable, effectivelyDark) {
         when {
             themeMode == ThemeMode.OLED && dynamicColorAvailable -> {
-                dynamicDarkColorScheme(context).copy(
-                    background = Color.Black,
-                    surface = Color.Black,
-                    surfaceVariant = Color(0xFF121212),
-                    surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = Color(0xFF08080A),
-                    surfaceContainer = Color(0xFF0F0F12),
-                    surfaceContainerHigh = Color(0xFF1A1A1E),
-                    surfaceContainerHighest = Color(0xFF26262C),
-                    surfaceBright = Color(0xFF141418),
-                    onBackground = Color.White,
-                    onSurface = Color.White
-                )
+                dynamicDarkColorScheme(context).toOledSurfaceScheme()
             }
-            themeMode == ThemeMode.OLED -> OledColorScheme
             dynamicColorAvailable -> {
                 if (effectivelyDark) {
                     val base = dynamicDarkColorScheme(context)
@@ -72,8 +60,11 @@ fun FilionTheme(
                     base.copy(surfaceBright = base.surfaceContainerLowest)
                 }
             }
-            effectivelyDark -> DarkColorScheme
-            else -> LightColorScheme
+            else -> filionColorScheme(
+                themeMode = themeMode,
+                effectivelyDark = effectivelyDark,
+                accent = themeAccent
+            )
         }
     }
 

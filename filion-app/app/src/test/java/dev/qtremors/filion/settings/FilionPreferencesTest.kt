@@ -2,13 +2,20 @@ package dev.qtremors.filion.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.compose.ui.graphics.Color
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.canonicalKeyForUri
+import dev.qtremors.filion.theme.DarkColorScheme
+import dev.qtremors.filion.theme.filionColorScheme
+import dev.qtremors.filion.theme.toOledSurfaceScheme
 import dev.qtremors.filion.viewer.MeshMaterialPreset
 import dev.qtremors.filion.viewer.ModelViewerBackground
 import dev.qtremors.filion.viewer.StudioLightPreset
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -364,5 +371,98 @@ class FilionPreferencesTest {
 
         preferences.deleteCollection(created.id)
         assertTrue(FilionPreferences(context).modelCollections().isEmpty())
+    }
+
+    @Test
+    fun `camera bookmarks persist eye coordinates and sanitize non-finite values`() {
+        val key = "model:Robot.glb"
+        val valid = CameraBookmark(
+            id = "bm_eye",
+            label = "Orbit View",
+            zoomScale = 1.4f,
+            rotationX = 15f,
+            rotationY = 45f,
+            lightBrightness = 1.8f,
+            lightAzimuthDeg = 210f,
+            lightPreset = StudioLightPreset.Cool,
+            backgroundMode = ModelViewerBackground.Black,
+            meshMaterial = MeshMaterialPreset.Slate,
+            cameraEyeX = 1.25f,
+            cameraEyeY = 0.75f,
+            cameraEyeZ = 2.5f
+        )
+        val nonFinite = valid.copy(
+            id = "bm_nan",
+            label = "Bad Eye",
+            cameraEyeX = Float.NaN,
+            cameraEyeY = Float.POSITIVE_INFINITY,
+            cameraEyeZ = 1.0f
+        )
+
+        preferences.saveCameraBookmark(key, valid)
+        preferences.saveCameraBookmark(key, nonFinite)
+
+        val restored = FilionPreferences(context).cameraBookmarksFor(key)
+        assertEquals(2, restored.size)
+        val restoredValid = restored.first { it.id == "bm_eye" }
+        assertEquals(1.25f, restoredValid.cameraEyeX!!, 0.001f)
+        assertEquals(0.75f, restoredValid.cameraEyeY!!, 0.001f)
+        assertEquals(2.5f, restoredValid.cameraEyeZ!!, 0.001f)
+
+        val restoredBad = restored.first { it.id == "bm_nan" }
+        assertNull(restoredBad.cameraEyeX)
+        assertNull(restoredBad.cameraEyeY)
+        assertNull(restoredBad.cameraEyeZ)
+    }
+
+    @Test
+    fun `canonicalKeyForUri matches SAF document keys and normalizes file URIs`() {
+        val treeUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AModels")
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, "primary:Models/Robot.glb")
+        assertEquals("com.android.externalstorage.documents:primary:Models/Robot.glb", canonicalKeyForUri(docUri))
+
+        val fileUri = Uri.parse("file:///tmp/models/../Robot.glb")
+        val fileKey = canonicalKeyForUri(fileUri)
+        assertTrue(fileKey.startsWith("file:"))
+        assertFalse(fileKey.contains(".."))
+    }
+
+    @Test
+    fun `themeAccent defaults to cobalt persists all values and recovers from invalid`() {
+        assertEquals(ThemeAccent.COBALT, preferences.themeAccent)
+
+        ThemeAccent.entries.forEach { accent ->
+            preferences.themeAccent = accent
+            assertEquals(accent, FilionPreferences(context).themeAccent)
+        }
+
+        context.getSharedPreferences("filion_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("theme_accent", "NEON_LIME")
+            .commit()
+        assertEquals(ThemeAccent.COBALT, FilionPreferences(context).themeAccent)
+    }
+
+    @Test
+    fun `oled color schemes keep pure black page surfaces and distinct accent primaries`() {
+        val dynamicOled = DarkColorScheme.toOledSurfaceScheme()
+        assertEquals(Color.Black, dynamicOled.background)
+        assertEquals(Color.Black, dynamicOled.surface)
+        assertEquals(Color.Black, dynamicOled.surfaceContainer)
+        assertTrue(dynamicOled.surfaceContainerLow != Color.Black)
+        assertTrue(dynamicOled.surfaceBright != Color.Black)
+
+        val oledPrimaries = ThemeAccent.entries.map { accent ->
+            val scheme = filionColorScheme(ThemeMode.OLED, effectivelyDark = true, accent = accent)
+            assertEquals(Color.Black, scheme.background)
+            assertEquals(Color.Black, scheme.surfaceContainer)
+            scheme.primary
+        }.toSet()
+        assertEquals(ThemeAccent.entries.size, oledPrimaries.size)
+
+        val lightPrimaries = ThemeAccent.entries.map { accent ->
+            filionColorScheme(ThemeMode.LIGHT, effectivelyDark = false, accent = accent).primary
+        }.toSet()
+        assertEquals(ThemeAccent.entries.size, lightPrimaries.size)
     }
 }

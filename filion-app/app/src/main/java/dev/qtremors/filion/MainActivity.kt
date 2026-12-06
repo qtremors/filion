@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val themeDeferred = async(Dispatchers.IO) {
                 preferences.themeMode
+                preferences.themeAccent
                 preferences.dynamicColor
             }
             val foldersDeferred = async(Dispatchers.IO) {
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
+            var themeAccent by remember { mutableStateOf(preferences.themeAccent) }
             var dynamicColor by remember { mutableStateOf(preferences.dynamicColor) }
             var hapticsEnabled by remember { mutableStateOf(preferences.hapticsEnabled) }
             var defaultViewerBackground by remember { mutableStateOf(preferences.defaultViewerBackground) }
@@ -169,6 +171,7 @@ class MainActivity : ComponentActivity() {
 
             FilionTheme(
                 themeMode = themeMode,
+                themeAccent = themeAccent,
                 dynamicColor = dynamicColor,
                 hapticsEnabled = hapticsEnabled,
                 darkTheme = systemDark
@@ -637,6 +640,7 @@ class MainActivity : ComponentActivity() {
                                 AppDestination.CANVAS -> Unit
                                 AppDestination.SETTINGS -> SettingsScreen(
                                     themeMode = themeMode,
+                                    themeAccent = themeAccent,
                                     dynamicColor = dynamicColor,
                                     dynamicColorAvailable = dynamicColorAvailable,
                                     hapticsEnabled = hapticsEnabled,
@@ -649,6 +653,14 @@ class MainActivity : ComponentActivity() {
                                     onThemeModeChange = { mode ->
                                         preferences.themeMode = mode
                                         themeMode = mode
+                                    },
+                                    onThemeAccentChange = { accent ->
+                                        preferences.themeAccent = accent
+                                        themeAccent = accent
+                                        if (dynamicColor) {
+                                            preferences.dynamicColor = false
+                                            dynamicColor = false
+                                        }
                                     },
                                     onDynamicColorChange = { enabled ->
                                         preferences.dynamicColor = enabled

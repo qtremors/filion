@@ -1,13 +1,65 @@
-# Filion - Releases
+# Filion Releases
 
 > **Project:** Filion
-> **Version:** 0.1.0
-> **Last Updated:** 2026-08-30
+> **Version:** 0.3.0
+> **Last Updated:** 2026-12-06
 
 | Version | Release Date | Key Focus |
 | :--- | :--- | :--- |
+| [v0.3.0](#v030) | 2026-12-06 | Seven 3D formats, circular Studio Lighting dials, multi-page Canvas Sketchbook, Collections, Material 3 Expressive UI, and security hardening |
 | [v0.1.0](#v010) | 2026-08-30 | Horizontal folder navigation, recently opened shelf, turntable auto-rotation, multi-touch 360 viewer, splash preloading, and CPU split optimization |
 | [v0.0.5](#v005) | 2026-08-01 | Initial public release with vector branding, per-ABI APK splits, debug/release separation, settings, and documentation website |
+
+---
+
+# v0.3.0
+
+**Release Date:** December 6, 2026
+
+**Previous Public Release:** v0.1.0
+
+**Development Range Included:** v0.1.1 through v0.3.0
+
+Filion v0.3.0 expands Filion from a GLB-only viewer into a multi-format offline 3D inspector and vector sketchbook, built with Material 3 Expressive controls, physically calibrated Studio Lighting dials, library collections, and hardened privacy and storage safety.
+
+## Highlights
+
+- **Seven 3D Formats Offline:** Open `.glb`, `.gltf`, `.stl`, `.obj` (with `.mtl` colors), `.ply` (vertex colors and point clouds), `.3mf` (materials and multi-file builds), and `.off`/`.coff` files directly on device, with offline Export as GLB.
+- **Circular Studio Lighting Dials:** Adjust scene brightness (`35%` to `300%`) with a rotary dial and orbit the key light 360 degrees with a top-down compass ring and tone presets, tuned so dark metallic PBR models stay clear.
+- **Multi-Page Canvas Sketchbook:** Draw with pens, highlighters, shapes, arrows, text, eyedropper, and image underlays across multiple saved sketches, then crop and export PNG, print-scaled PDF, or `.filioncanvas` projects.
+- **Material 3 Expressive Redesign:** Unified Light, Dark, and true pure-black OLED themes with six Accent Color palettes, dynamic wallpaper colors, connected button groups, quick-action FAB menu, and refined adaptive/splash icons.
+- **Library Collections and Thumbnails:** Browse cached 3D render thumbnails in list or adaptive grid views, filter by folder, collection, format, or favorites, sort naturally, and act on multiple models at once.
+- **Privacy and Storage Hardening:** Disables Android cloud backup (`allowBackup="false"`), blocks sibling path traversal, caps malformed archives, and enables full R8 shrinking (15 MB ARM64 APK).
+
+## What's New Since v0.1.0
+
+### Multi-Format 3D Viewer and Studio Lighting
+
+- **Seven Supported Formats:** Added offline parsing and rendering for `.gltf`, `.stl` (including dense binary meshes), `.obj` + `.mtl`, `.ply`, `.3mf`, and `.off`/`.coff` alongside `.glb`.
+- **Circular Lighting Controls:** Replaced lighting sliders with a 270-degree Brightness dial, 360-degree Light Orbit ring, and Neutral, Warm, Cool, and Rim presets.
+- **Inspection Tools:** Added Solid, Wireframe, and Overlay shading modes, toggleable Ground Grid, Dimensions HUD (size, volume, and print estimate), and Mesh Finish swatches.
+- **Camera and Showcase:** Added Front, Side, Top, and Iso presets, persistent Saved Camera Views, built-in animation clip selection, full-screen Showcase Mode, and Previous/Next playlist browsing.
+- **Capture and Export:** Added `Save Render` to `Pictures/Filion`, `Sketch on View` to trace over a 3D angle in Canvas, and offline `Export as GLB` for non-glTF meshes.
+
+### Canvas Sketchbook and Export
+
+- **Vector Drawing Tools:** Added freehand Pen (Normal, Smooth, Rough), Highlighter, stroke Eraser, Arrow, Line, Rectangle, Circle, Triangle, Text, and world-space Eyedropper.
+- **Stylus and Gestures:** Added stylus pressure width, tilt opacity, hover cursor, hardware eraser tip support, stylus-only mode, and unified pinch-to-zoom and pan gestures.
+- **Multi-Page Sketchbook:** Added a Sketchbook gallery with live previews, creating, renaming, duplicating, and deleting sketches, plus `.filioncanvas` import and export.
+- **Crop, Paper, and Export:** Added resizable aspect-ratio cropping, adjustable-opacity image underlays, plain/dots/grid/transparent backgrounds, PNG saving, and single-page PDF export.
+
+### Library Organization and Material 3 Expressive UI
+
+- **Collections and Multi-Select:** Added custom Collections, persistent Favorites, auto-appearing format filters, long-press multi-select batch actions, and a Library Overview summary sheet.
+- **Adaptive Grid and Thumbnails:** Added cached 3D render thumbnails with a Settings cache manager, adaptive 2-to-4-column grid view, and natural numeric sorting.
+- **Expressive Controls:** Replaced legacy chips and headers with Material 3 Expressive connected button groups, pill search with circular action containers, and a Quick Actions FAB menu.
+- **Branding and Screens:** Refined the adaptive launcher and splash icons, added an in-app Privacy Policy screen, refreshed About and Open Source Licenses, and updated the project website.
+
+### Privacy, Security, and Performance
+
+- **Strict Offline Storage:** Disabled cloud and device backup transfer (`allowBackup="false"`), released superseded folder grants, and routed app-storage sharing through `FileProvider`.
+- **Safe Parsing and Persistence:** Added path-traversal blocking, header and decompression size caps, atomic debounced sketchbook writes, and off-main-thread thumbnail loading.
+- **Rendering and Build Hygiene:** Fixed GPU asset leaks across playlist navigation, enabled full R8 bytecode shrinking, upgraded to AGP 9.5.3 / Kotlin 2.4.21 / Filament 1.77.1 / SceneView 4.52.0, and expanded unit and build-convention tests.
 
 ---
 

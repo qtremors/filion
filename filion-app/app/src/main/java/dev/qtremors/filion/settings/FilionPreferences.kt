@@ -14,6 +14,7 @@ import org.json.JSONObject
 private const val PREFS_NAME = "filion_prefs"
 private const val KEY_FOLDERS = "scanned_folders"
 private const val KEY_THEME_MODE = "theme_mode"
+private const val KEY_THEME_ACCENT = "theme_accent"
 private const val KEY_DYNAMIC_COLOR = "dynamic_color"
 private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
 private const val KEY_VIEWER_BACKGROUND = "viewer_default_background"
@@ -97,6 +98,20 @@ enum class ThemeMode {
     companion object {
         fun fromStoredValue(value: String?): ThemeMode =
             entries.firstOrNull { it.name == value } ?: SYSTEM
+    }
+}
+
+enum class ThemeAccent {
+    COBALT,
+    SLATE,
+    EMERALD,
+    AMBER,
+    ROSE,
+    VIOLET;
+
+    companion object {
+        fun fromStoredValue(value: String?): ThemeAccent =
+            entries.firstOrNull { it.name == value } ?: COBALT
     }
 }
 
@@ -199,6 +214,12 @@ class FilionPreferences(context: Context) {
         get() = ThemeMode.fromStoredValue(preferences.getString(KEY_THEME_MODE, null))
         set(value) {
             preferences.edit { putString(KEY_THEME_MODE, value.name) }
+        }
+
+    var themeAccent: ThemeAccent
+        get() = ThemeAccent.fromStoredValue(preferences.getString(KEY_THEME_ACCENT, null))
+        set(value) {
+            preferences.edit { putString(KEY_THEME_ACCENT, value.name) }
         }
 
     var dynamicColor: Boolean

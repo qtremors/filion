@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.9
+> **Version:** 0.3.0
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.3.0] - 2026-12-06
+
+- Fixed the OLED theme to use true pure-black page surfaces while keeping modal sheets and cards cleanly elevated.
+- Added six Accent Color presets (Cobalt, Slate, Emerald, Amber, Rose, and Violet) in Settings alongside Dynamic Color.
+- Updated the documentation, release notes, privacy policy, open-source credits, and website for all seven 3D formats and recent viewer and canvas features.
+- Removed unused string resources, build flags, catalog entries, and template tests.
+- Added release metadata and changelog checks to the build verification suite.
+- Added unit tests for theme accents, OLED surfaces, camera bookmarks, file keys, eyedropper sampling, and PDF page sizing.
 
 ## [0.2.9] - 2026-12-06
 
