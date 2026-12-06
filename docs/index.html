@@ -7,9 +7,9 @@
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src https://api.github.com; style-src 'self'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>Filion: Offline 3D Model Viewer for Android</title>
-  <meta name="description" content="Open GLB models on Android with free orbit, pinch zoom and auto-rotate, and sketch on a canvas. No internet permission, no ads, open source.">
+  <meta name="description" content="Open GLB, glTF, STL, OBJ, PLY, 3MF and OFF 3D models on Android with free orbit, pinch zoom and auto-rotate, and sketch on a canvas. No internet permission, no ads, open source.">
   <meta property="og:title" content="Filion: Offline 3D Model Viewer for Android">
-  <meta property="og:description" content="Open GLB models on Android with free orbit, pinch zoom and auto-rotate, and sketch on a canvas. No internet permission, no ads, open source.">
+  <meta property="og:description" content="Open GLB, glTF, STL, OBJ, PLY, 3MF and OFF 3D models on Android with free orbit, pinch zoom and auto-rotate, and sketch on a canvas. No internet permission, no ads, open source.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://qtremors.github.io/filion/">
   <meta property="og:site_name" content="Filion">
@@ -85,10 +85,10 @@
         <div>
           <p class="chip">
             <svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>
-            <span>GLB Viewer for Android</span>
+            <span>3D Model Viewer for Android</span>
           </p>
           <h1 class="hero-title">Turn It.<br>Zoom In.<br><span class="accent">Stay Offline.</span></h1>
-          <p class="hero-lead">Open GLB models, orbit them with your fingers and sketch notes on a canvas. No internet permission, no ads, no accounts.</p>
+          <p class="hero-lead">Open 3D models, orbit them with your fingers and sketch notes on a canvas. No internet permission, no ads, no accounts.</p>
           <div class="actions">
             <a href="https://github.com/qtremors/filion/releases" class="btn btn-filled btn-lg" data-download>
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-download-label>Download</span>
@@ -152,28 +152,28 @@
           <div class="tiles">
             <article class="tile tile-primary reveal">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg></span>
-              <h3>Auto-Rotate</h3>
-              <p>A turntable mode from 5 to 45°/s. The screen stays on while you watch.</p>
+              <h3>Auto-Rotate and Showcase</h3>
+              <p>Turntable mode from 5 to 45°/s and full-screen showcase. The screen stays on while you watch.</p>
             </article>
             <article class="tile tile-secondary reveal delay-1">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></span>
-              <h3>Light and Backdrop</h3>
-              <p>Scene brightness on a slider. Theme, black or white background.</p>
+              <h3>Studio Lighting</h3>
+              <p>Circular brightness and light orbit dials, tone presets, and theme, black or white backdrops.</p>
             </article>
             <article class="tile tile-tertiary reveal">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-folder-search"/></svg></span>
               <h3>Folder Scans</h3>
-              <p>Pick folders once. Filion finds every GLB inside, with search, folder filters and a recent shelf.</p>
+              <p>Pick folders once. Filion finds every supported 3D model inside, with search, collections, format filters and a recent shelf.</p>
             </article>
             <article class="tile tile-primary reveal delay-1">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-external-link"/></svg></span>
               <h3>Open From Anywhere</h3>
-              <p>Tap a .glb in a file manager or download list and it opens here. Share it back out the same way.</p>
+              <p>Tap a 3D model in a file manager or download list and it opens here. Share it back out or export to GLB.</p>
             </article>
             <article class="tile tile-secondary reveal">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></span>
-              <h3>Model Info</h3>
-              <p>File name, size, type and document reference for the open model.</p>
+              <h3>Model Info and Views</h3>
+              <p>Mesh stats, bounding-box dimensions, print estimates, shading modes, ground grid, and saved camera views.</p>
             </article>
             <article class="tile tile-tertiary reveal delay-1">
               <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg></span>
@@ -203,6 +203,7 @@
           <li>Circle</li>
           <li>Triangle</li>
           <li>Text</li>
+          <li>Eyedropper</li>
           <li>Pan and Zoom</li>
         </ul>
 
@@ -210,17 +211,17 @@
           <article class="tile tile-surface reveal">
             <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg></span>
             <h3>Crop and Export</h3>
-            <p>Free, 1:1, 4:3, 16:9 or 9:16. Save to Pictures/Filion or share.</p>
+            <p>Free, 1:1, 4:3, 16:9 or 9:16. Save PNG to Pictures/Filion, export PDF or share.</p>
           </article>
           <article class="tile tile-surface reveal delay-1">
             <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg></span>
-            <h3>Project Files</h3>
-            <p>Export and import .filioncanvas projects. Your session is kept between launches.</p>
+            <h3>Sketchbook and Projects</h3>
+            <p>Multi-page sketchbook plus .filioncanvas import and export. Your sketches are kept between launches.</p>
           </article>
           <article class="tile tile-surface reveal delay-2">
             <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></span>
             <h3>Image Underlay</h3>
-            <p>Trace over a reference photo, then remove it when you are done.</p>
+            <p>Trace over a reference photo or a 3D render with adjustable opacity.</p>
           </article>
           <article class="tile tile-surface reveal delay-3">
             <span class="tile-shape"><svg class="icon" aria-hidden="true"><use href="#i-grid-3x3"/></svg></span>
@@ -237,7 +238,7 @@
           <div>
             <p class="kicker">Privacy</p>
             <h2 class="display">No Internet Permission</h2>
-            <p class="lead">The permission is removed from the app manifest, so your models and drawings cannot leave the device through Filion.</p>
+            <p class="lead">No internet permission and no cloud backup, so your models and drawings stay strictly on your device.</p>
             <a class="btn btn-tonal panel-btn" href="https://github.com/qtremors/filion/blob/HEAD/PRIVACY.md" target="_blank" rel="noopener">
               <span>Privacy Policy</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
             </a>
@@ -269,7 +270,7 @@
         <div class="group reveal delay-1">
           <details class="faq">
             <summary>Which formats open?<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-            <p>GLB, the single-file binary form of glTF 2.0. Meshes, textures and materials travel in one file.</p>
+            <p>GLB, glTF 2.0, STL, OBJ (with MTL colors), PLY, 3MF and OFF/COFF. Non-glTF meshes convert offline on device and can be exported to GLB.</p>
           </details>
           <details class="faq">
             <summary>Which Android versions?<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>

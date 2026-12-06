@@ -2,13 +2,16 @@ package dev.qtremors.filion.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.canonicalKeyForUri
 import dev.qtremors.filion.viewer.MeshMaterialPreset
 import dev.qtremors.filion.viewer.ModelViewerBackground
 import dev.qtremors.filion.viewer.StudioLightPreset
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -364,5 +367,59 @@ class FilionPreferencesTest {
 
         preferences.deleteCollection(created.id)
         assertTrue(FilionPreferences(context).modelCollections().isEmpty())
+    }
+
+    @Test
+    fun `camera bookmarks persist eye coordinates and sanitize non-finite values`() {
+        val key = "model:Robot.glb"
+        val valid = CameraBookmark(
+            id = "bm_eye",
+            label = "Orbit View",
+            zoomScale = 1.4f,
+            rotationX = 15f,
+            rotationY = 45f,
+            lightBrightness = 1.8f,
+            lightAzimuthDeg = 210f,
+            lightPreset = StudioLightPreset.Cool,
+            backgroundMode = ModelViewerBackground.Black,
+            meshMaterial = MeshMaterialPreset.Slate,
+            cameraEyeX = 1.25f,
+            cameraEyeY = 0.75f,
+            cameraEyeZ = 2.5f
+        )
+        val nonFinite = valid.copy(
+            id = "bm_nan",
+            label = "Bad Eye",
+            cameraEyeX = Float.NaN,
+            cameraEyeY = Float.POSITIVE_INFINITY,
+            cameraEyeZ = 1.0f
+        )
+
+        preferences.saveCameraBookmark(key, valid)
+        preferences.saveCameraBookmark(key, nonFinite)
+
+        val restored = FilionPreferences(context).cameraBookmarksFor(key)
+        assertEquals(2, restored.size)
+        val restoredValid = restored.first { it.id == "bm_eye" }
+        assertEquals(1.25f, restoredValid.cameraEyeX!!, 0.001f)
+        assertEquals(0.75f, restoredValid.cameraEyeY!!, 0.001f)
+        assertEquals(2.5f, restoredValid.cameraEyeZ!!, 0.001f)
+
+        val restoredBad = restored.first { it.id == "bm_nan" }
+        assertNull(restoredBad.cameraEyeX)
+        assertNull(restoredBad.cameraEyeY)
+        assertNull(restoredBad.cameraEyeZ)
+    }
+
+    @Test
+    fun `canonicalKeyForUri matches SAF document keys and normalizes file URIs`() {
+        val treeUri = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AModels")
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, "primary:Models/Robot.glb")
+        assertEquals("com.android.externalstorage.documents:primary:Models/Robot.glb", canonicalKeyForUri(docUri))
+
+        val fileUri = Uri.parse("file:///tmp/models/../Robot.glb")
+        val fileKey = canonicalKeyForUri(fileUri)
+        assertTrue(fileKey.startsWith("file:"))
+        assertFalse(fileKey.contains(".."))
     }
 }

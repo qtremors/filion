@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">Filion</string>
-    <string name="cannot_open_file">Cannot open file: %1$s</string>
     <string name="unsupported_request">Unsupported file format or request</string>
     <string name="image_gallery_open_with">Open with…</string>
     <string name="no_app_found">No app found</string>
@@ -11,11 +10,9 @@
     <string name="copied_to_clipboard">Copied to clipboard</string>
 
     <!-- Model Viewer -->
-    <string name="model_viewer_title">Model Viewer</string>
     <string name="model_viewer_loading">Loading model…</string>
     <string name="model_viewer_error">Filion could not render this model.</string>
     <string name="model_viewer_permission_denied">Access to this file expired or was revoked. Please select the file again.</string>
-    <string name="model_viewer_hint">Drag to rotate, pinch to zoom.</string>
     <string name="model_viewer_zoom">Zoom</string>
     <string name="model_viewer_zoom_value">%1$d%%</string>
     <string name="model_viewer_brightness">Brightness</string>
@@ -33,12 +30,9 @@
 
     <!-- Home screen strings -->
     <string name="open_model">Open 3D Model</string>
-    <string name="open_model_description">Browse the system picker for any supported 3D model</string>
-    <string name="refresh_models">Refresh models</string>
     <string name="open_settings">Open settings</string>
     <string name="section_folders">Folders</string>
     <string name="all_folders">All</string>
-    <string name="all_models">All Models</string>
     <string name="recently_opened">Recently Opened</string>
     <string name="clear_recents">Clear</string>
     <string name="models_in_folder">Models in %1$s</string>
@@ -46,7 +40,6 @@
     <string name="no_models_in_folder_description">Place .glb, .gltf, .stl, .obj, .ply, .3mf, or .off files in this folder and pull to refresh.</string>
     <string name="show_all">Show all</string>
     <string name="models_discovered">Models Discovered</string>
-    <string name="models_discovered_count">%1$d Models Discovered</string>
     <string name="no_models_found">No 3D models found</string>
     <string name="no_models_description">Add a scan folder or open a 3D model file directly.</string>
     <string name="add_scan_folder">Add Scan Folder</string>
@@ -65,8 +58,6 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_appearance">Appearance</string>
-    <string name="settings_info">Info</string>
     <string name="section_appearance">Appearance</string>
     <string name="section_scan_folders">Scan Folders</string>
     <string name="section_info">Info</string>
@@ -78,7 +69,6 @@
     <string name="dynamic_color">Dynamic Color</string>
     <string name="dynamic_color_description">Match colors from your Android wallpaper.</string>
     <string name="dynamic_color_unavailable">Available on Android 12 and newer.</string>
-    <string name="scan_folders">Scan Folders</string>
     <string name="add_folder">Add Folder</string>
     <string name="remove_folder">Remove %1$s</string>
     <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover 3D models automatically.</string>
@@ -86,13 +76,7 @@
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_description">App info, privacy, licenses, and support</string>
-    <string name="about_app_info">App Info</string>
-    <string name="section_app_info">App Info</string>
-    <string name="about_privacy_license">Privacy &amp; License</string>
     <string name="section_privacy">Privacy &amp; License</string>
-    <string name="about_support">Changelog &amp; Support</string>
-    <string name="section_changelogs">Changelog &amp; Support</string>
-    <string name="version">Version</string>
     <string name="developer">Developer</string>
     <string name="developer_name">Tremors (@qtremors)</string>
     <string name="developer_url">https://github.com/qtremors</string>
@@ -105,7 +89,6 @@
     <string name="device">Device</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="privacy_summary">Offline processing with no ads, analytics, or trackers.</string>
-    <string name="privacy_policy_url">https://github.com/qtremors/filion/blob/main/PRIVACY.md</string>
     <string name="project_license">Project License</string>
     <string name="project_license_url">https://github.com/qtremors/filion/blob/main/LICENSE.md</string>
     <string name="mit_license">MIT License</string>
@@ -120,14 +103,12 @@
 
     <!-- Third-party licenses -->
     <string name="licenses_notice">Filion is MIT licensed. Its direct runtime libraries remain available under their own Apache License 2.0 terms.</string>
-    <string name="licenses_libraries">Runtime Libraries</string>
     <string name="licenses_section_libraries">Runtime Libraries</string>
     <string name="show_apache_license">Read Apache License 2.0</string>
     <string name="hide_apache_license">Hide Apache License 2.0</string>
 
     <!-- Canvas -->
     <string name="canvas_title">Canvas</string>
-    <string name="canvas_description">Sketch, annotate, and take visual notes</string>
     <string name="canvas_tool_pen">Pen</string>
     <string name="canvas_tool_highlighter">Highlighter</string>
     <string name="canvas_tool_eraser">Eraser</string>
@@ -135,13 +116,11 @@
     <string name="canvas_tool_shape">Shape</string>
     <string name="canvas_tool_text">Text</string>
     <string name="canvas_tool_hand">Pan &amp; Zoom</string>
-    <string name="canvas_brush_size">Brush Size</string>
     <string name="canvas_stroke_width">Stroke Width</string>
     <string name="canvas_shape_line">Line</string>
     <string name="canvas_shape_rectangle">Rectangle</string>
     <string name="canvas_shape_circle">Circle</string>
     <string name="canvas_shape_triangle">Triangle</string>
-    <string name="canvas_shape_outline">Outline</string>
     <string name="canvas_shape_fill">Fill</string>
     <string name="canvas_style_normal">Normal</string>
     <string name="canvas_style_smooth">Smooth</string>
@@ -151,7 +130,6 @@
     <string name="canvas_preset_medium">Medium</string>
     <string name="canvas_preset_bold">Bold</string>
     <string name="canvas_color_palette">Color Palette</string>
-    <string name="canvas_arrow_style">Arrow Style</string>
     <string name="canvas_text_add">Add Text</string>
     <string name="canvas_text_edit">Edit Text</string>
     <string name="canvas_text_hint">Enter text…</string>
@@ -160,7 +138,6 @@
     <string name="canvas_bg_plain">Plain</string>
     <string name="canvas_bg_dots">Dots</string>
     <string name="canvas_bg_grid">Grid</string>
-    <string name="canvas_bg_transparent">Transparent</string>
     <string name="canvas_undo">Undo</string>
     <string name="canvas_redo">Redo</string>
     <string name="canvas_clear">Clear Canvas</string>
@@ -170,7 +147,6 @@
     <string name="canvas_cancel">Cancel</string>
     <string name="canvas_export">Export</string>
     <string name="canvas_share">Share</string>
-    <string name="canvas_save">Save to Gallery</string>
     <string name="canvas_crop">Crop &amp; Export</string>
     <string name="canvas_crop_free">Free</string>
     <string name="canvas_crop_square">1:1</string>
@@ -179,14 +155,12 @@
     <string name="canvas_crop_9_16">9:16</string>
     <string name="canvas_save_success">Image saved to Pictures/Filion</string>
     <string name="canvas_save_failed">Failed to save image: %1$s</string>
-    <string name="canvas_reset_zoom">Reset Zoom</string>
     <string name="canvas_text_delete">Delete text</string>
     <string name="canvas_export_preview">Canvas export preview</string>
     <string name="canvas_pen_style">Style</string>
     <string name="canvas_collapse_toolbar">Collapse toolbar</string>
     <string name="canvas_expand_toolbar">Expand toolbar</string>
     <string name="canvas_invert_tones">Invert tones</string>
-    <string name="canvas_shape_width">Shape Width</string>
     <string name="canvas_arrow_width">Arrow Width</string>
     <string name="canvas_more_options">More options</string>
     <string name="canvas_bg_color">Background Color</string>
@@ -224,7 +198,6 @@
     <string name="canvas_project_export_failed">Export failed</string>
     <string name="canvas_project_import_failed">Import failed</string>
     <string name="search_matching_count">%1$d matching</string>
-    <string name="model_type_badge">3D Model</string>
     <string name="model_viewer_speed_slow">Slow</string>
     <string name="model_viewer_speed_smooth">Smooth</string>
     <string name="model_viewer_speed_fast">Fast</string>
@@ -359,11 +332,9 @@
     <string name="model_viewer_view_label">View %1$d</string>
     <string name="model_viewer_delete_view">Delete view</string>
     <string name="model_viewer_showcase_mode">Showcase Mode</string>
-    <string name="model_viewer_showcase_description">Full-screen turntable presentation</string>
     <string name="model_viewer_exit_showcase">Exit Showcase</string>
     <string name="collections">Collections</string>
     <string name="add_to_collection">Add to Collection</string>
-    <string name="create_collection">New Collection</string>
     <string name="collection_name_hint">Collection name…</string>
     <string name="collection_rename">Rename Collection</string>
     <string name="collection_delete">Delete Collection</string>

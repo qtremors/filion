@@ -79,6 +79,7 @@ private val libraries = listOf(
     LibraryInfo("Jetpack Compose UI", "Declarative UI toolkit", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
     LibraryInfo("Jetpack Compose Material 3", "Material 3 Expressive components", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
     LibraryInfo("Material Icons Extended", "Vector icon set", "Apache 2.0", "https://developer.android.com/jetpack/compose"),
+    LibraryInfo("Kotlin Standard Library", "Core Kotlin language runtime", "Apache 2.0", "https://kotlinlang.org/"),
     LibraryInfo("Kotlin Coroutines", "Asynchronous work and state flows", "Apache 2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     LibraryInfo("AndroidX Core KTX", "Kotlin extensions for Android APIs", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/core"),
     LibraryInfo("AndroidX Activity Compose", "Compose activity and picker bindings", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/activity"),
