@@ -15,70 +15,62 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Locale
 import kotlin.math.sqrt
 
 private const val BINARY_STL_HEADER_BYTES = 84
 private const val BINARY_STL_TRIANGLE_BYTES = 50
-private const val MAX_RENDER_TRIANGLES = 150_000
 private const val STREAM_BUFFER_TRIANGLES = 1024
-private const val GLB_MAGIC = 0x46546C67 // "glTF"
-private const val GLB_VERSION = 2
-private const val GLB_CHUNK_JSON = 0x4E4F534A // "JSON"
-private const val GLB_CHUNK_BIN = 0x004E4942 // "BIN\0"
-
-/**
- * Parsed, auto-centered and unit-normalized STL triangle mesh ready for glTF/GLB packaging.
- */
-data class ParsedStlMesh(
-    val positions: FloatArray,
-    val normals: FloatArray,
-    val triangleCount: Int,
-    val sourceTriangleCount: Int = triangleCount,
-    val minBounds: FloatArray = floatArrayOf(-0.5f, -0.5f, -0.5f),
-    val maxBounds: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f)
-)
-
-fun isStlModel(displayName: String, mimeType: String? = null): Boolean {
-    if (displayName.endsWith(".stl", ignoreCase = true)) return true
-    val lower = mimeType?.lowercase().orEmpty()
-    return lower == "model/stl" || lower == "application/sla" || lower == "application/vnd.ms-pki.stl"
-}
-
-fun isGlbModel(displayName: String, mimeType: String? = null): Boolean {
-    if (displayName.endsWith(".glb", ignoreCase = true)) return true
-    val lower = mimeType?.lowercase().orEmpty()
-    return lower == "model/gltf-binary"
-}
-
-fun isSupportedModelFile(displayName: String, mimeType: String? = null): Boolean =
-    isGlbModel(displayName, mimeType) || isStlModel(displayName, mimeType)
-
-fun modelFormatBadge(displayName: String, mimeType: String? = null): String =
-    if (isStlModel(displayName, mimeType)) "STL" else "GLB"
 
 /**
  * Parses binary or ASCII STL bytes into centered, unit-scaled vertex positions and unit normals.
  */
-fun parseStlBytes(bytes: ByteArray, targetUnits: Float = 1.0f): ParsedStlMesh {
+fun parseStlBytes(bytes: ByteArray, targetUnits: Float = 1.0f): ParsedMesh {
     require(bytes.isNotEmpty()) { "STL file is empty" }
-    return parseStlStream(
-        inputStream = ByteArrayInputStream(bytes),
+    return parseStlFromProvider(
+        openStream = { ByteArrayInputStream(bytes) },
         knownByteSize = bytes.size.toLong(),
         targetUnits = targetUnits
     )
 }
 
 /**
- * Streams a binary or ASCII STL without loading the entire file into Java heap memory.
- * Very large binary STLs (> 150k triangles) are uniformly subsampled on the fly to prevent OOM.
+ * Streams a binary or ASCII STL from a single [InputStream].
  */
 fun parseStlStream(
     inputStream: InputStream,
     knownByteSize: Long? = null,
     targetUnits: Float = 1.0f
-): ParsedStlMesh {
-    val buffered = BufferedInputStream(inputStream, 64 * 1024)
+): ParsedMesh = parseStlInternal(
+    primaryStream = inputStream,
+    reopenStream = null,
+    knownByteSize = knownByteSize,
+    targetUnits = targetUnits
+)
+
+/**
+ * Streams a binary or ASCII STL with a re-openable stream provider so multi-million-triangle
+ * binary STLs can use 2-pass 3D vertex-grid clustering for a solid, crack-free decimated mesh.
+ */
+fun parseStlFromProvider(
+    openStream: () -> InputStream,
+    knownByteSize: Long? = null,
+    targetUnits: Float = 1.0f
+): ParsedMesh = openStream().use { primary ->
+    parseStlInternal(
+        primaryStream = primary,
+        reopenStream = openStream,
+        knownByteSize = knownByteSize,
+        targetUnits = targetUnits
+    )
+}
+
+private fun parseStlInternal(
+    primaryStream: InputStream,
+    reopenStream: (() -> InputStream)?,
+    knownByteSize: Long?,
+    targetUnits: Float
+): ParsedMesh {
+    val buffered = BufferedInputStream(primaryStream, 64 * 1024)
     buffered.mark(BINARY_STL_HEADER_BYTES + 16)
     val header = ByteArray(BINARY_STL_HEADER_BYTES)
     val headerRead = readFully(buffered, header, 0, BINARY_STL_HEADER_BYTES)
@@ -97,14 +89,18 @@ fun parseStlStream(
 
     val raw = if (isBinary) {
         val triCount = ByteBuffer.wrap(header, 80, 4).order(ByteOrder.LITTLE_ENDIAN).int
-        parseBinaryStlStream(buffered, triCount)
+        if (triCount > MAX_RENDER_TRIANGLES && reopenStream != null) {
+            parseDenseBinaryStlClustered(buffered, reopenStream, triCount)
+        } else {
+            parseBinaryStlStream(buffered, triCount)
+        }
     } else {
         buffered.reset()
         parseAsciiStlStream(buffered)
     }
 
     require(raw.triangleCount > 0) { "STL file contains no triangles" }
-    return normalizeStlMesh(raw, targetUnits)
+    return normalizeMesh(raw, targetUnits)
 }
 
 private fun looksLikeAsciiHeader(header: ByteArray): Boolean {
@@ -116,7 +112,105 @@ private fun looksLikeAsciiHeader(header: ByteArray): Boolean {
     return printable >= header.size - 4
 }
 
-private fun parseBinaryStlStream(stream: InputStream, sourceTriangleCount: Int): ParsedStlMesh {
+/**
+ * Two-pass streaming 3D vertex-grid clustering for huge binary STLs (> [MAX_RENDER_TRIANGLES]).
+ * Pass 1 scans exact bounding box in 64 KB chunks; Pass 2 clusters vertices onto a 3D grid with
+ * smooth averaged positions and normals, keeping a solid watertight surface within memory limits.
+ */
+private fun parseDenseBinaryStlClustered(
+    pass1BodyStream: InputStream,
+    reopenStream: () -> InputStream,
+    sourceTriangleCount: Int
+): ParsedMesh {
+    val chunkBytes = ByteArray(STREAM_BUFFER_TRIANGLES * BINARY_STL_TRIANGLE_BYTES)
+    val chunkBuf = ByteBuffer.wrap(chunkBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var minZ = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    var maxZ = Float.NEGATIVE_INFINITY
+
+    var readTriangles = 0
+    while (readTriangles < sourceTriangleCount) {
+        val batchCount = minOf(STREAM_BUFFER_TRIANGLES, sourceTriangleCount - readTriangles)
+        val bytesToRead = batchCount * BINARY_STL_TRIANGLE_BYTES
+        val actualRead = readFully(pass1BodyStream, chunkBytes, 0, bytesToRead)
+        val fullTrianglesInBatch = actualRead / BINARY_STL_TRIANGLE_BYTES
+        if (fullTrianglesInBatch == 0) break
+
+        for (i in 0 until fullTrianglesInBatch) {
+            chunkBuf.position(i * BINARY_STL_TRIANGLE_BYTES + 12) // skip normal
+            for (v in 0 until 3) {
+                val x = chunkBuf.float
+                val y = chunkBuf.float
+                val z = chunkBuf.float
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (z < minZ) minZ = z
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+                if (z > maxZ) maxZ = z
+            }
+        }
+        readTriangles += fullTrianglesInBatch
+        if (actualRead < bytesToRead) break
+    }
+
+    val gridRes = when {
+        sourceTriangleCount > 2_000_000 -> 104
+        sourceTriangleCount > 500_000 -> 120
+        else -> 136
+    }
+    val clusterer = VertexGridClusterer(
+        minX = minX,
+        minY = minY,
+        minZ = minZ,
+        maxX = maxX,
+        maxY = maxY,
+        maxZ = maxZ,
+        gridResolution = gridRes,
+        maxOutputTriangles = MAX_RENDER_TRIANGLES
+    )
+
+    reopenStream().use { secondRaw ->
+        val second = BufferedInputStream(secondRaw, 64 * 1024)
+        val skipHeader = ByteArray(BINARY_STL_HEADER_BYTES)
+        readFully(second, skipHeader, 0, BINARY_STL_HEADER_BYTES)
+
+        var pass2Read = 0
+        while (pass2Read < sourceTriangleCount) {
+            val batchCount = minOf(STREAM_BUFFER_TRIANGLES, sourceTriangleCount - pass2Read)
+            val bytesToRead = batchCount * BINARY_STL_TRIANGLE_BYTES
+            val actualRead = readFully(second, chunkBytes, 0, bytesToRead)
+            val fullTrianglesInBatch = actualRead / BINARY_STL_TRIANGLE_BYTES
+            if (fullTrianglesInBatch == 0) break
+
+            for (i in 0 until fullTrianglesInBatch) {
+                chunkBuf.position(i * BINARY_STL_TRIANGLE_BYTES + 12)
+                val v0x = chunkBuf.float; val v0y = chunkBuf.float; val v0z = chunkBuf.float
+                val v1x = chunkBuf.float; val v1y = chunkBuf.float; val v1z = chunkBuf.float
+                val v2x = chunkBuf.float; val v2y = chunkBuf.float; val v2z = chunkBuf.float
+                clusterer.addTriangle(v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z)
+            }
+            pass2Read += fullTrianglesInBatch
+            if (actualRead < bytesToRead) break
+        }
+    }
+
+    if (clusterer.keptTriangles > 0) {
+        return clusterer.buildMesh(sourceTriangleCount = sourceTriangleCount, formatBadge = "STL")
+    }
+    // Fallback if geometry collapsed completely into 1 cell
+    return reopenStream().use { fallbackRaw ->
+        val fallback = BufferedInputStream(fallbackRaw, 64 * 1024)
+        readFully(fallback, ByteArray(BINARY_STL_HEADER_BYTES), 0, BINARY_STL_HEADER_BYTES)
+        parseBinaryStlStream(fallback, sourceTriangleCount)
+    }
+}
+
+private fun parseBinaryStlStream(stream: InputStream, sourceTriangleCount: Int): ParsedMesh {
     require(sourceTriangleCount > 0) { "STL contains no triangles" }
     val stride = if (sourceTriangleCount > MAX_RENDER_TRIANGLES) {
         (sourceTriangleCount + MAX_RENDER_TRIANGLES - 1) / MAX_RENDER_TRIANGLES
@@ -152,38 +246,22 @@ private fun parseBinaryStlStream(stream: InputStream, sourceTriangleCount: Int):
             var ny = chunkBuf.float
             var nz = chunkBuf.float
 
-            val v0x = chunkBuf.float
-            val v0y = chunkBuf.float
-            val v0z = chunkBuf.float
-            val v1x = chunkBuf.float
-            val v1y = chunkBuf.float
-            val v1z = chunkBuf.float
-            val v2x = chunkBuf.float
-            val v2y = chunkBuf.float
-            val v2z = chunkBuf.float
+            val v0x = chunkBuf.float; val v0y = chunkBuf.float; val v0z = chunkBuf.float
+            val v1x = chunkBuf.float; val v1y = chunkBuf.float; val v1z = chunkBuf.float
+            val v2x = chunkBuf.float; val v2y = chunkBuf.float; val v2z = chunkBuf.float
 
             val nLen = sqrt(nx * nx + ny * ny + nz * nz)
             if (nLen < 1e-6f || !nLen.isFinite()) {
                 val computed = computeFaceNormal(v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z)
-                nx = computed[0]
-                ny = computed[1]
-                nz = computed[2]
+                nx = computed[0]; ny = computed[1]; nz = computed[2]
             } else {
-                nx /= nLen
-                ny /= nLen
-                nz /= nLen
+                nx /= nLen; ny /= nLen; nz /= nLen
             }
 
             val base = keptTriangles * 9
-            positions[base] = v0x
-            positions[base + 1] = v0y
-            positions[base + 2] = v0z
-            positions[base + 3] = v1x
-            positions[base + 4] = v1y
-            positions[base + 5] = v1z
-            positions[base + 6] = v2x
-            positions[base + 7] = v2y
-            positions[base + 8] = v2z
+            positions[base] = v0x; positions[base + 1] = v0y; positions[base + 2] = v0z
+            positions[base + 3] = v1x; positions[base + 4] = v1y; positions[base + 5] = v1z
+            positions[base + 6] = v2x; positions[base + 7] = v2y; positions[base + 8] = v2z
 
             for (v in 0 until 3) {
                 normals[base + v * 3] = nx
@@ -199,15 +277,16 @@ private fun parseBinaryStlStream(stream: InputStream, sourceTriangleCount: Int):
     val finalPositions = if (keptTriangles * 9 == positions.size) positions else positions.copyOf(keptTriangles * 9)
     val finalNormals = if (keptTriangles * 9 == normals.size) normals else normals.copyOf(keptTriangles * 9)
 
-    return ParsedStlMesh(
+    return ParsedMesh(
         positions = finalPositions,
         normals = finalNormals,
         triangleCount = keptTriangles,
-        sourceTriangleCount = sourceTriangleCount
+        sourceTriangleCount = sourceTriangleCount,
+        formatBadge = "STL"
     )
 }
 
-private fun parseAsciiStlStream(stream: InputStream): ParsedStlMesh {
+private fun parseAsciiStlStream(stream: InputStream): ParsedMesh {
     val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 32 * 1024)
     var capacity = 1024
     var positions = FloatArray(capacity * 9)
@@ -257,13 +336,9 @@ private fun parseAsciiStlStream(stream: InputStream): ParsedStlMesh {
                             triVerts[3], triVerts[4], triVerts[5],
                             triVerts[6], triVerts[7], triVerts[8]
                         )
-                        nx = c[0]
-                        ny = c[1]
-                        nz = c[2]
+                        nx = c[0]; ny = c[1]; nz = c[2]
                     } else {
-                        nx /= len
-                        ny /= len
-                        nz /= len
+                        nx /= len; ny /= len; nz /= len
                     }
                     val base = triangleCount * 9
                     System.arraycopy(triVerts, 0, positions, base, 9)
@@ -278,15 +353,16 @@ private fun parseAsciiStlStream(stream: InputStream): ParsedStlMesh {
         }
     }
 
-    return ParsedStlMesh(
+    return ParsedMesh(
         positions = positions.copyOf(triangleCount * 9),
         normals = normals.copyOf(triangleCount * 9),
         triangleCount = triangleCount,
-        sourceTriangleCount = triangleCount
+        sourceTriangleCount = triangleCount,
+        formatBadge = "STL"
     )
 }
 
-private fun readFully(stream: InputStream, dst: ByteArray, offset: Int, length: Int): Int {
+internal fun readFully(stream: InputStream, dst: ByteArray, offset: Int, length: Int): Int {
     var total = 0
     while (total < length) {
         val n = stream.read(dst, offset + total, length - total)
@@ -296,165 +372,45 @@ private fun readFully(stream: InputStream, dst: ByteArray, offset: Int, length: 
     return total
 }
 
-private fun computeFaceNormal(
-    v0x: Float, v0y: Float, v0z: Float,
-    v1x: Float, v1y: Float, v1z: Float,
-    v2x: Float, v2y: Float, v2z: Float
-): FloatArray {
-    val ax = v1x - v0x
-    val ay = v1y - v0y
-    val az = v1z - v0z
-    val bx = v2x - v0x
-    val by = v2y - v0y
-    val bz = v2z - v0z
-    val nx = ay * bz - az * by
-    val ny = az * bx - ax * bz
-    val nz = ax * by - ay * bx
-    val len = sqrt(nx * nx + ny * ny + nz * nz)
-    return if (len > 1e-6f && len.isFinite()) {
-        floatArrayOf(nx / len, ny / len, nz / len)
-    } else {
-        floatArrayOf(0f, 1f, 0f)
-    }
-}
-
-private fun normalizeStlMesh(raw: ParsedStlMesh, targetUnits: Float): ParsedStlMesh {
-    var minX = Float.POSITIVE_INFINITY
-    var minY = Float.POSITIVE_INFINITY
-    var minZ = Float.POSITIVE_INFINITY
-    var maxX = Float.NEGATIVE_INFINITY
-    var maxY = Float.NEGATIVE_INFINITY
-    var maxZ = Float.NEGATIVE_INFINITY
-
-    val pos = raw.positions
-    var i = 0
-    while (i < pos.size) {
-        val x = pos[i]
-        val y = pos[i + 1]
-        val z = pos[i + 2]
-        if (x < minX) minX = x
-        if (y < minY) minY = y
-        if (z < minZ) minZ = z
-        if (x > maxX) maxX = x
-        if (y > maxY) maxY = y
-        if (z > maxZ) maxZ = z
-        i += 3
-    }
-
-    val cx = (minX + maxX) * 0.5f
-    val cy = (minY + maxY) * 0.5f
-    val cz = (minZ + maxZ) * 0.5f
-    val maxExtent = maxOf(maxX - minX, maxY - minY, maxZ - minZ).coerceAtLeast(1e-6f)
-    val scale = targetUnits / maxExtent
-
-    var normMinX = Float.POSITIVE_INFINITY
-    var normMinY = Float.POSITIVE_INFINITY
-    var normMinZ = Float.POSITIVE_INFINITY
-    var normMaxX = Float.NEGATIVE_INFINITY
-    var normMaxY = Float.NEGATIVE_INFINITY
-    var normMaxZ = Float.NEGATIVE_INFINITY
-
-    i = 0
-    while (i < pos.size) {
-        val nx = (pos[i] - cx) * scale
-        val ny = (pos[i + 1] - cy) * scale
-        val nz = (pos[i + 2] - cz) * scale
-        pos[i] = nx
-        pos[i + 1] = ny
-        pos[i + 2] = nz
-        if (nx < normMinX) normMinX = nx
-        if (ny < normMinY) normMinY = ny
-        if (nz < normMinZ) normMinZ = nz
-        if (nx > normMaxX) normMaxX = nx
-        if (ny > normMaxY) normMaxY = ny
-        if (nz > normMaxZ) normMaxZ = nz
-        i += 3
-    }
-
-    return raw.copy(
-        minBounds = floatArrayOf(normMinX, normMinY, normMinZ),
-        maxBounds = floatArrayOf(normMaxX, normMaxY, normMaxZ)
-    )
-}
-
-/**
- * Packages a parsed STL mesh into a valid glTF 2.0 binary (.glb) direct [ByteBuffer] so Filament's
- * native version-matched gltfio Ubershader renders it with double-sided PBR lighting.
- */
-fun buildGlbBufferFromStl(mesh: ParsedStlMesh): ByteBuffer {
-    val vertexCount = mesh.triangleCount * 3
-    val posBytes = vertexCount * 3 * 4
-    val normBytes = vertexCount * 3 * 4
-    val binLength = posBytes + normBytes
-
-    val minB = mesh.minBounds
-    val maxB = mesh.maxBounds
-    val json = String.format(
-        Locale.US,
-        """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.74,0.78,0.84,1.0],"metallicFactor":0.12,"roughnessFactor":0.5},"doubleSided":true}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"material":0}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]},{"bufferView":1,"componentType":5126,"count":%d,"type":"VEC3"}]}""",
-        binLength,
-        posBytes,
-        posBytes,
-        normBytes,
-        vertexCount,
-        minB[0], minB[1], minB[2],
-        maxB[0], maxB[1], maxB[2],
-        vertexCount
-    )
-
-    val jsonBytes = json.toByteArray(Charsets.UTF_8)
-    val jsonPaddedLen = (jsonBytes.size + 3) and 3.inv()
-    val totalLength = 12 + 8 + jsonPaddedLen + 8 + binLength
-
-    val glb = ByteBuffer.allocateDirect(totalLength).order(ByteOrder.LITTLE_ENDIAN)
-    // Header
-    glb.putInt(GLB_MAGIC)
-    glb.putInt(GLB_VERSION)
-    glb.putInt(totalLength)
-
-    // JSON chunk
-    glb.putInt(jsonPaddedLen)
-    glb.putInt(GLB_CHUNK_JSON)
-    glb.put(jsonBytes)
-    for (p in jsonBytes.size until jsonPaddedLen) {
-        glb.put(0x20.toByte())
-    }
-
-    // BIN chunk
-    glb.putInt(binLength)
-    glb.putInt(GLB_CHUNK_BIN)
-    val floatSlice = glb.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-    floatSlice.put(mesh.positions, 0, vertexCount * 3)
-    floatSlice.put(mesh.normals, 0, vertexCount * 3)
-    glb.position(0)
-    glb.limit(totalLength)
-    return glb
-}
+fun buildGlbBufferFromStl(
+    mesh: ParsedMesh,
+    material: MeshMaterialPreset = MeshMaterialPreset.Slate
+): ByteBuffer = buildGlbBufferFromMesh(mesh, material)
 
 suspend fun loadStlModelInstance(
     context: Context,
     modelLoader: ModelLoader,
-    reference: String
-): Pair<ModelInstance, ParsedStlMesh> {
+    reference: String,
+    material: MeshMaterialPreset = MeshMaterialPreset.Slate
+): Pair<ModelInstance, ParsedMesh> {
     val parsed = withContext(Dispatchers.IO) {
         if (reference.startsWith("content://") || reference.startsWith("file://")) {
             val uri = Uri.parse(reference)
             val knownSize = runCatching {
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
             }.getOrNull()?.takeIf { it > 0L }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                parseStlStream(stream, knownByteSize = knownSize, targetUnits = 1.0f)
-            } ?: error("Unable to open STL stream: $reference")
+            parseStlFromProvider(
+                openStream = {
+                    context.contentResolver.openInputStream(uri)
+                        ?: error("Unable to open STL stream: $reference")
+                },
+                knownByteSize = knownSize,
+                targetUnits = 1.0f
+            )
         } else {
             val file = File(reference)
-            FileInputStream(file).use { stream ->
-                parseStlStream(stream, knownByteSize = file.length(), targetUnits = 1.0f)
-            }
+            parseStlFromProvider(
+                openStream = { FileInputStream(file) },
+                knownByteSize = file.length(),
+                targetUnits = 1.0f
+            )
         }
     }
     val glbBuffer = withContext(Dispatchers.Default) {
-        buildGlbBufferFromStl(parsed)
+        buildGlbBufferFromMesh(parsed, material)
     }
-    val instance = modelLoader.createModelInstance(glbBuffer)
+    val instance = withContext(Dispatchers.Main) {
+        modelLoader.createModelInstance(glbBuffer)
+    }
     return instance to parsed
 }

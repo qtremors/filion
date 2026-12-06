@@ -7,8 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -57,6 +60,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,6 +113,7 @@ fun CanvasWidthPanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -179,6 +184,7 @@ fun CanvasWidthPanel(
                                 )
                             },
                             label = { Text(label, maxLines = 1, softWrap = false) },
+                            shape = CircleShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -219,6 +225,7 @@ fun CanvasWidthPanel(
                                     )
                                 },
                                 label = { Text(styleLabel, maxLines = 1, softWrap = false) },
+                                shape = CircleShape,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -254,6 +261,7 @@ fun CanvasEraserPanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -317,6 +325,7 @@ fun CanvasEraserPanel(
                             selected = selected,
                             onClick = { onEraserRadiusChange(radius) },
                             label = { Text(label, maxLines = 1, softWrap = false) },
+                            shape = CircleShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -356,6 +365,7 @@ fun CanvasShapePanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -413,6 +423,7 @@ fun CanvasShapePanel(
                                 )
                             },
                             label = { Text(label, maxLines = 1, softWrap = false) },
+                            shape = CircleShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -430,7 +441,11 @@ fun CanvasShapePanel(
 
                 if (shapeType != CanvasShapeType.LINE) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Switch) { onFilledChange(!isFilled) }
+                            .padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -441,7 +456,7 @@ fun CanvasShapePanel(
                         )
                         ExpressiveSwitch(
                             checked = isFilled,
-                            onCheckedChange = onFilledChange
+                            onCheckedChange = null
                         )
                     }
                 }
@@ -473,6 +488,7 @@ fun CanvasArrowPanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -556,12 +572,13 @@ fun CanvasTextInputDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (text.isNotBlank()) {
                         onConfirm(text.trim())
                     }
                 },
+                enabled = text.isNotBlank(),
                 shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(android.R.string.ok))
@@ -604,6 +621,7 @@ fun CanvasTextOptionsPanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier

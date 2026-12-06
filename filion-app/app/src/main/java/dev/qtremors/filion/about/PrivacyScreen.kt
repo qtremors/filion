@@ -27,7 +27,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,12 +37,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
-import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.FilionStaticSegmentedItem
 import dev.qtremors.filion.ui.IconBadge
-import dev.qtremors.filion.ui.filionSegmentedColors
 import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.rememberFilionHaptics
 
@@ -144,13 +142,12 @@ fun PrivacyScreen(
                     FilionSectionHeader(text = stringResource(R.string.privacy_section_guarantees))
                     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         guarantees.forEachIndexed { index, item ->
-                            SegmentedListItem(
-                                onClick = {},
-                                shapes = expressiveSegmentedShapes(index = index, count = guarantees.size),
+                            FilionStaticSegmentedItem(
+                                index = index,
+                                count = guarantees.size,
                                 leadingContent = { IconBadge(icon = item.icon, key = item.key) },
-                                content = { Text(stringResource(item.titleRes)) },
-                                supportingContent = { Text(stringResource(item.bodyRes)) },
-                                colors = filionSegmentedColors()
+                                headlineContent = { Text(stringResource(item.titleRes)) },
+                                supportingContent = { Text(stringResource(item.bodyRes)) }
                             )
                         }
                     }
@@ -162,13 +159,12 @@ fun PrivacyScreen(
                     FilionSectionHeader(text = stringResource(R.string.privacy_section_device))
                     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         deviceAccess.forEachIndexed { index, item ->
-                            SegmentedListItem(
-                                onClick = {},
-                                shapes = expressiveSegmentedShapes(index = index, count = deviceAccess.size),
+                            FilionStaticSegmentedItem(
+                                index = index,
+                                count = deviceAccess.size,
                                 leadingContent = { IconBadge(icon = item.icon, key = item.key) },
-                                content = { Text(stringResource(item.titleRes)) },
-                                supportingContent = { Text(stringResource(item.bodyRes)) },
-                                colors = filionSegmentedColors()
+                                headlineContent = { Text(stringResource(item.titleRes)) },
+                                supportingContent = { Text(stringResource(item.bodyRes)) }
                             )
                         }
                     }

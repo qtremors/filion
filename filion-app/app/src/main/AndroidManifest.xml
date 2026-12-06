@@ -25,7 +25,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Intent filter for viewing GLB and STL mime-types -->
+            <!-- Intent filter for viewing supported 3D model mime-types -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -33,11 +33,15 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="model/gltf-binary" />
+                <data android:mimeType="model/gltf+json" />
                 <data android:mimeType="model/stl" />
                 <data android:mimeType="application/sla" />
+                <data android:mimeType="model/obj" />
+                <data android:mimeType="model/3mf" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb and .stl extension fallback (generic mime-type) -->
+            <!-- Intent filter for viewing 3D model extension fallback (generic mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -50,13 +54,29 @@
                 <data android:pathPattern=".*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathPattern=".*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\..*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gltf" />
                 <data android:pathPattern=".*\\.stl" />
                 <data android:pathPattern=".*\\..*\\.stl" />
                 <data android:pathPattern=".*\\..*\\..*\\.stl" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.stl" />
+                <data android:pathPattern=".*\\.obj" />
+                <data android:pathPattern=".*\\..*\\.obj" />
+                <data android:pathPattern=".*\\..*\\..*\\.obj" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.obj" />
+                <data android:pathPattern=".*\\.ply" />
+                <data android:pathPattern=".*\\..*\\.ply" />
+                <data android:pathPattern=".*\\..*\\..*\\.ply" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ply" />
+                <data android:pathPattern=".*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.3mf" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb and .stl extension fallback (missing mime-type) -->
+            <!-- Intent filter for viewing 3D model extension fallback (missing mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -68,10 +88,26 @@
                 <data android:pathPattern=".*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\.glb" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathPattern=".*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\..*\\.gltf" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gltf" />
                 <data android:pathPattern=".*\\.stl" />
                 <data android:pathPattern=".*\\..*\\.stl" />
                 <data android:pathPattern=".*\\..*\\..*\\.stl" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.stl" />
+                <data android:pathPattern=".*\\.obj" />
+                <data android:pathPattern=".*\\..*\\.obj" />
+                <data android:pathPattern=".*\\..*\\..*\\.obj" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.obj" />
+                <data android:pathPattern=".*\\.ply" />
+                <data android:pathPattern=".*\\..*\\.ply" />
+                <data android:pathPattern=".*\\..*\\..*\\.ply" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ply" />
+                <data android:pathPattern=".*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\..*\\.3mf" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.3mf" />
             </intent-filter>
         </activity>
 

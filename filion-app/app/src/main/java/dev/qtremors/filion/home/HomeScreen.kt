@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.FilterListOff
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -131,6 +134,7 @@ import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.viewer.ModelThumbnail
+import dev.qtremors.filion.viewer.modelFormatBadge
 import kotlinx.coroutines.launch
 
 internal fun filterAndSortModels(
@@ -207,6 +211,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var detailsModel by remember { mutableStateOf<ModelTarget?>(null) }
+    var showClearRecentsConfirm by remember { mutableStateOf(false) }
 
     val folderModelCounts = remember(localModels, folders) {
         folders.associate { folder ->
@@ -349,8 +354,8 @@ fun HomeScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -647,7 +652,10 @@ fun HomeScreen(
                                     ) {
                                         FilionSectionHeader(text = stringResource(R.string.recently_opened))
                                         TextButton(
-                                            onClick = onClearRecentModels,
+                                            onClick = {
+                                                haptics.tap()
+                                                showClearRecentsConfirm = true
+                                            },
                                             shapes = ButtonDefaults.shapes()
                                         ) {
                                             Text(stringResource(R.string.clear_recents))
@@ -719,18 +727,27 @@ fun HomeScreen(
                                                         modifier = Modifier.padding(end = 8.dp)
                                                     )
                                                     Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = if (recent.folderName.isNotBlank()) {
-                                                            "${recent.folderName} • ${formatViewerFileSize(recent.sizeBytes)}"
-                                                        } else {
-                                                            formatViewerFileSize(recent.sizeBytes)
-                                                        },
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
+                                                    val recentBadge = modelFormatBadge(recent.displayName, recent.mimeType)
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                         modifier = Modifier.padding(end = 8.dp)
-                                                    )
+                                                    ) {
+                                                        if (recentBadge != "GLB") {
+                                                            ModelFormatPill(badge = recentBadge)
+                                                        }
+                                                        Text(
+                                                            text = if (recent.folderName.isNotBlank()) {
+                                                                "${recent.folderName} • ${formatViewerFileSize(recent.sizeBytes)}"
+                                                            } else {
+                                                                formatViewerFileSize(recent.sizeBytes)
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -926,6 +943,7 @@ fun HomeScreen(
                                     title = stringResource(R.string.no_favorites_title),
                                     description = stringResource(R.string.no_favorites_description),
                                     actionLabel = stringResource(R.string.show_all),
+                                    actionIcon = Icons.Default.FilterListOff,
                                     onAction = { onShowFavoritesOnlyChange(false) }
                                 )
                             } else if (selectedFolderItem != null) {
@@ -934,6 +952,7 @@ fun HomeScreen(
                                     title = stringResource(R.string.no_models_in_folder),
                                     description = stringResource(R.string.no_models_in_folder_description),
                                     actionLabel = stringResource(R.string.show_all),
+                                    actionIcon = Icons.Default.FilterListOff,
                                     onAction = { onSelectedFolderUriChange(null) }
                                 )
                             } else {
@@ -942,6 +961,7 @@ fun HomeScreen(
                                     title = stringResource(R.string.no_models_found),
                                     description = stringResource(R.string.no_models_description),
                                     actionLabel = stringResource(R.string.add_scan_folder),
+                                    actionIcon = Icons.Default.Add,
                                     onAction = onAddFolder
                                 )
                             }
@@ -1031,13 +1051,22 @@ fun HomeScreen(
                                     }
                                 },
                                 supportingContent = {
-                                    Text(
-                                        text = metadata,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    val badge = modelFormatBadge(model.displayName, model.mimeType)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (badge != "GLB") {
+                                            ModelFormatPill(badge = badge)
+                                        }
+                                        Text(
+                                            text = metadata,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 },
                                 trailingContent = {
                                     ModelItemActionMenu(
@@ -1138,10 +1167,60 @@ fun HomeScreen(
             mimeType = activeDetails.mimeType,
             folderName = activeDetails.folderName,
             canonicalKey = activeDetails.canonicalKey,
+            isFavorite = activeDetails.canonicalKey in favoriteModelKeys,
+            onToggleFavorite = { onToggleFavorite(activeDetails) },
             onShare = { onShareModel(activeDetails) },
             onOpenWith = { onOpenModelWith(activeDetails) },
             onOpenCanvas = onOpenCanvas,
             onDismiss = { detailsModel = null }
+        )
+    }
+
+    if (showClearRecentsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearRecentsConfirm = false },
+            title = { Text(stringResource(R.string.clear_recents_confirm_title)) },
+            text = { Text(stringResource(R.string.clear_recents_confirm_message)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.tap()
+                        showClearRecentsConfirm = false
+                        onClearRecentModels()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.clear))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearRecentsConfirm = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.canvas_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ModelFormatPill(badge: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Text(
+            text = badge,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
         )
     }
 }
@@ -1222,18 +1301,27 @@ private fun ModelGridCard(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Text(
-                text = if (model.folderName.isNotBlank()) {
-                    "${model.folderName} • ${formatViewerFileSize(model.sizeBytes)}"
-                } else {
-                    formatViewerFileSize(model.sizeBytes)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            val gridBadge = modelFormatBadge(model.displayName, model.mimeType)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(end = 8.dp)
-            )
+            ) {
+                if (gridBadge != "GLB") {
+                    ModelFormatPill(badge = gridBadge)
+                }
+                Text(
+                    text = if (model.folderName.isNotBlank()) {
+                        "${model.folderName} • ${formatViewerFileSize(model.sizeBytes)}"
+                    } else {
+                        formatViewerFileSize(model.sizeBytes)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

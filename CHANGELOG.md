@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.1
+> **Version:** 0.2.2
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.2] - 2026-12-06
+
+- Added native offline 3D support for Wavefront `.obj`, ASCII and binary `.ply` (with per-vertex RGB colors and point-cloud rendering), `.3mf` archives (with base materials, color groups, and build transforms), and self-contained `.gltf` files across folder scanning, file picker, and system intents.
+- Upgraded dense binary `.stl` loading with two-pass 3D vertex-grid clustering so multi-million-triangle meshes render as smooth, solid surfaces within mobile memory limits.
+- Added connected Camera Angle presets (`Front`, `Side`, `Top`, `Iso`) and live Mesh Finish material swatches (`Slate`, `Clay`, `Bronze`, `Mint`, `Chalk`) in the 3D Viewer, plus haptic feedback on double-tap reset and a Favorite toggle in `ModelDetailsSheet`.
+- Added format pills for non-GLB models on Home cards and rows, confirmation dialogs before clearing Recently Opened or removing a Scan Folder, and a Thumbnail Cache size and clear control in Settings.
+- Removed dead click ripples on static informational rows in Details, Settings, Privacy, and Licenses, and refined Home empty-state action icons and thumbnail borders.
+- Fixed the Canvas Options switch double-toggle and Crop Overlay pixel-to-dp preview alignment, added live crop resolution readout and a Reset Crop button, and unified Canvas floating panels onto hairline-bordered cards with pill chips.
 
 ## [0.2.1] - 2026-12-06
 

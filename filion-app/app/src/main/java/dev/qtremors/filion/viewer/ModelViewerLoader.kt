@@ -1,14 +1,28 @@
 package dev.qtremors.filion.viewer
 
 import android.content.Context
+import android.net.Uri
+import android.util.Base64
 import androidx.core.net.toUri
 import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.model.ModelInstance
-import java.io.File
-import java.io.InputStream
-import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+
+class ExternalGltfResourcesException : IllegalStateException(
+    "This .gltf file references external .bin or texture files."
+)
+
+data class LoadedModelResult(
+    val instance: ModelInstance,
+    val stats: ModelAssetStats,
+    val parsedMesh: ParsedMesh? = null
+)
 
 internal fun ByteArray.toDirectByteBuffer(): ByteBuffer {
     return ByteBuffer.allocateDirect(size).apply {
@@ -19,8 +33,154 @@ internal fun ByteArray.toDirectByteBuffer(): ByteBuffer {
 
 internal fun InputStream.readToDirectByteBuffer(): ByteBuffer {
     val bytes = readBytes()
-    require(bytes.isNotEmpty()) { "GLB file is empty" }
+    require(bytes.isNotEmpty()) { "Model file is empty" }
     return bytes.toDirectByteBuffer()
+}
+
+/**
+ * Inspects a `.gltf` JSON document and inlines relative sibling `.bin`/image files when [baseDir]
+ * is available. Throws [ExternalGltfResourcesException] if external URIs cannot be resolved.
+ */
+internal fun prepareGltfDirectBuffer(rawBytes: ByteArray, baseDir: File? = null): ByteBuffer {
+    require(rawBytes.isNotEmpty()) { "GLTF file is empty" }
+    val jsonText = rawBytes.toString(Charsets.UTF_8)
+    val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return rawBytes.toDirectByteBuffer()
+
+    var modified = false
+
+    fun resolveUriArray(arrayKey: String, defaultMime: String) {
+        val arr = root.optJSONArray(arrayKey) ?: return
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val uriStr = item.optString("uri", "")
+            if (uriStr.isEmpty() || uriStr.startsWith("data:", ignoreCase = true)) continue
+            if (uriStr.startsWith("http://", ignoreCase = true) || uriStr.startsWith("https://", ignoreCase = true)) {
+                throw ExternalGltfResourcesException()
+            }
+            val sibling = baseDir?.let { File(it, uriStr) }
+            if (sibling != null && sibling.exists() && sibling.isFile && sibling.length() <= 32L * 1024 * 1024) {
+                val data = sibling.readBytes()
+                val mime = item.optString("mimeType").ifBlank { guessMimeForGltfAsset(uriStr, defaultMime) }
+                val encoded = Base64.encodeToString(data, Base64.NO_WRAP)
+                item.put("uri", "data:$mime;base64,$encoded")
+                modified = true
+            } else {
+                throw ExternalGltfResourcesException()
+            }
+        }
+    }
+
+    resolveUriArray("buffers", "application/octet-stream")
+    resolveUriArray("images", "image/png")
+
+    val finalBytes = if (modified) root.toString().toByteArray(Charsets.UTF_8) else rawBytes
+    return finalBytes.toDirectByteBuffer()
+}
+
+private fun guessMimeForGltfAsset(uri: String, fallback: String): String = when {
+    uri.endsWith(".png", ignoreCase = true) -> "image/png"
+    uri.endsWith(".jpg", ignoreCase = true) || uri.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
+    uri.endsWith(".webp", ignoreCase = true) -> "image/webp"
+    else -> fallback
+}
+
+suspend fun loadAnyModelInstance(
+    context: Context,
+    modelLoader: ModelLoader,
+    reference: String,
+    displayName: String,
+    mimeType: String? = null,
+    material: MeshMaterialPreset = MeshMaterialPreset.Slate
+): LoadedModelResult {
+    val format = detectModelFormat(displayName, mimeType) ?: ModelFormat.GLB
+    return when (format) {
+        ModelFormat.GLB -> {
+            val instance = loadSceneViewModelInstance(context, modelLoader, reference)
+            LoadedModelResult(
+                instance = instance,
+                stats = extractGlbAssetStats(instance, formatBadge = "GLB"),
+                parsedMesh = null
+            )
+        }
+        ModelFormat.GLTF -> {
+            val instance = loadGltfModelInstance(context, modelLoader, reference)
+            LoadedModelResult(
+                instance = instance,
+                stats = extractGlbAssetStats(instance, formatBadge = "GLTF"),
+                parsedMesh = null
+            )
+        }
+        ModelFormat.STL -> {
+            val (instance, parsed) = loadStlModelInstance(context, modelLoader, reference, material)
+            LoadedModelResult(
+                instance = instance,
+                stats = extractMeshAssetStats(parsed),
+                parsedMesh = parsed
+            )
+        }
+        ModelFormat.OBJ, ModelFormat.PLY, ModelFormat.THREE_MF -> {
+            val parsed = withContext(Dispatchers.IO) {
+                openReferenceStream(context, reference).use { stream ->
+                    when (format) {
+                        ModelFormat.OBJ -> parseObjStream(stream, targetUnits = 1.0f)
+                        ModelFormat.PLY -> parsePlyStream(stream, targetUnits = 1.0f)
+                        ModelFormat.THREE_MF -> parseThreeMfStream(stream, targetUnits = 1.0f)
+                    }
+                }
+            }
+            val glbBuffer = withContext(Dispatchers.Default) {
+                buildGlbBufferFromMesh(parsed, material)
+            }
+            val instance = withContext(Dispatchers.Main) {
+                modelLoader.createModelInstance(glbBuffer)
+            }
+            LoadedModelResult(
+                instance = instance,
+                stats = extractMeshAssetStats(parsed),
+                parsedMesh = parsed
+            )
+        }
+    }
+}
+
+private fun openReferenceStream(context: Context, reference: String): InputStream {
+    val uri = runCatching { reference.toUri() }.getOrNull()
+    return when (uri?.scheme) {
+        "content", "android.resource" -> {
+            context.contentResolver.openInputStream(uri)
+                ?: error("Unable to open stream for URI: $reference")
+        }
+        "file" -> FileInputStream(File(uri.path ?: reference))
+        else -> FileInputStream(File(reference))
+    }
+}
+
+private suspend fun loadGltfModelInstance(
+    context: Context,
+    modelLoader: ModelLoader,
+    reference: String
+): ModelInstance {
+    val uri = runCatching { reference.toUri() }.getOrNull()
+    val directBuffer = withContext(Dispatchers.IO) {
+        when (uri?.scheme) {
+            "content", "android.resource" -> {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Unable to open GLTF URI: $reference")
+                prepareGltfDirectBuffer(bytes, baseDir = null)
+            }
+            "file" -> {
+                val file = File(uri.path ?: reference)
+                prepareGltfDirectBuffer(file.readBytes(), baseDir = file.parentFile)
+            }
+            else -> {
+                val file = File(reference)
+                prepareGltfDirectBuffer(file.readBytes(), baseDir = file.parentFile)
+            }
+        }
+    }
+    return withContext(Dispatchers.Main) {
+        modelLoader.createModelInstance(directBuffer)
+    }
 }
 
 suspend fun loadSceneViewModelInstance(

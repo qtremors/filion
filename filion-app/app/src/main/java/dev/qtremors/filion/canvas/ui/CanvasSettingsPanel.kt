@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
@@ -33,6 +33,7 @@ import dev.qtremors.filion.R
 import dev.qtremors.filion.settings.CanvasHapticsLevel
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ExpressiveSwitch
+import dev.qtremors.filion.ui.rememberFilionHaptics
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -48,7 +49,7 @@ fun CanvasSettingsPanel(
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberFilionHaptics()
     val slideSpring = FilionMotion.rememberSpring<IntOffset>(
         dampingRatio = Spring.DampingRatioLowBouncy,
         stiffness = Spring.StiffnessMediumLow
@@ -63,7 +64,9 @@ fun CanvasSettingsPanel(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -98,7 +101,7 @@ fun CanvasSettingsPanel(
                                 checked = hapticsLevel == level,
                                 onCheckedChange = {
                                     onHapticsLevelChange(level)
-                                    CanvasHaptics.performTap(haptic, level)
+                                    if (level != CanvasHapticsLevel.OFF) haptics.tap()
                                 },
                                 modifier = Modifier.weight(1f),
                                 shapes = when (index) {
@@ -117,7 +120,7 @@ fun CanvasSettingsPanel(
                     title = stringResource(R.string.canvas_pin_top_bar),
                     checked = pinTopToolbar,
                     onCheckedChange = {
-                        CanvasHaptics.performTap(haptic, hapticsLevel)
+                        haptics.tap()
                         onPinTopToolbarChange(it)
                     }
                 )
@@ -126,7 +129,7 @@ fun CanvasSettingsPanel(
                     title = stringResource(R.string.canvas_edge_blur),
                     checked = progressiveBlur,
                     onCheckedChange = {
-                        CanvasHaptics.performTap(haptic, hapticsLevel)
+                        haptics.tap()
                         onProgressiveBlurChange(it)
                     }
                 )
@@ -135,7 +138,7 @@ fun CanvasSettingsPanel(
                     title = stringResource(R.string.canvas_stylus_only),
                     checked = stylusOnlyMode,
                     onCheckedChange = {
-                        CanvasHaptics.performTap(haptic, hapticsLevel)
+                        haptics.tap()
                         onStylusOnlyModeChange(it)
                     }
                 )
@@ -166,7 +169,7 @@ private fun CanvasOptionToggleRow(
         )
         ExpressiveSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            onCheckedChange = null
         )
     }
 }

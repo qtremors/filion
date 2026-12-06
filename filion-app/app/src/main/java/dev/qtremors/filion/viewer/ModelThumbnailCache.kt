@@ -9,6 +9,7 @@ import android.util.LruCache
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,6 +65,25 @@ object ModelThumbnailCache {
     }
 
     fun getFromMemory(canonicalKey: String): Bitmap? = memoryCache.get(canonicalKey)
+
+    fun cacheSizeBytes(context: Context): Long {
+        val dir = File(context.cacheDir, CACHE_DIR_NAME)
+        if (!dir.exists()) return 0L
+        return dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
+
+    suspend fun clear(context: Context) = withContext(Dispatchers.IO) {
+        memoryCache.evictAll()
+        val dir = File(context.cacheDir, CACHE_DIR_NAME)
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { file ->
+                runCatching { file.delete() }
+            }
+        }
+        Handler(Looper.getMainLooper()).post {
+            revision += 1
+        }
+    }
 
     suspend fun load(context: Context, canonicalKey: String): Bitmap? {
         memoryCache.get(canonicalKey)?.let { return it }
@@ -157,6 +177,7 @@ fun ModelThumbnail(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
             modifier = modifier.size(size)
         ) {
             Image(

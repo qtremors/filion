@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -275,7 +276,9 @@ internal fun ModelViewerBottomOverlay(
     visible: Boolean,
     state: ModelViewerState,
     animationNames: List<String> = emptyList(),
+    supportsMeshMaterial: Boolean = false,
     onStateChange: (ModelViewerState) -> Unit,
+    onSelectCameraPreset: (CameraAnglePreset) -> Unit = {},
     onResetView: () -> Unit,
     onSaveSnapshot: (() -> Unit)? = null,
     onSketchView: (() -> Unit)? = null,
@@ -307,7 +310,9 @@ internal fun ModelViewerBottomOverlay(
                 ModelViewerControlDrawer(
                     state = state,
                     animationNames = animationNames,
+                    supportsMeshMaterial = supportsMeshMaterial,
                     onStateChange = onStateChange,
+                    onSelectCameraPreset = onSelectCameraPreset,
                     onResetView = onResetView
                 )
             }
@@ -543,7 +548,9 @@ private fun ViewerSlider(
 internal fun ModelViewerControlDrawer(
     state: ModelViewerState,
     animationNames: List<String> = emptyList(),
+    supportsMeshMaterial: Boolean = false,
     onStateChange: (ModelViewerState) -> Unit,
+    onSelectCameraPreset: (CameraAnglePreset) -> Unit = {},
     onResetView: () -> Unit
 ) {
     val haptics = rememberFilionHaptics()
@@ -735,6 +742,43 @@ internal fun ModelViewerControlDrawer(
                             }
                         }
                     }
+
+                    Text(
+                        text = stringResource(R.string.model_viewer_camera_angle),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    val anglePresets = CameraAnglePreset.entries
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        anglePresets.forEachIndexed { index, preset ->
+                            val selected = !state.autoRotate &&
+                                kotlin.math.abs(state.rotationX - preset.rotationX) < 1f &&
+                                kotlin.math.abs(state.rotationY - preset.rotationY) < 1f
+                            ToggleButton(
+                                checked = selected,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    onSelectCameraPreset(preset)
+                                },
+                                modifier = Modifier.weight(1f),
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    anglePresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                            ) {
+                                Text(
+                                    text = preset.label(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = {
                             haptics.tap()
@@ -816,6 +860,68 @@ internal fun ModelViewerControlDrawer(
                             }
                         }
                     }
+
+                    if (supportsMeshMaterial) {
+                        DrawerHeader(
+                            title = stringResource(R.string.model_viewer_mesh_material),
+                            value = state.meshMaterial.label()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MeshMaterialPreset.entries.forEach { preset ->
+                                val selected = state.meshMaterial == preset
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            haptics.tap()
+                                            onStateChange(state.copy(meshMaterial = preset))
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color(preset.swatchArgb),
+                                        border = BorderStroke(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            }
+                                        ),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        if (selected) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF1A1C1E),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = preset.label(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 ModelViewerControl.None -> Unit
             }
@@ -853,6 +959,25 @@ private fun ModelViewerBackground.label(): String =
         ModelViewerBackground.Theme -> stringResource(R.string.model_viewer_background_theme)
         ModelViewerBackground.White -> stringResource(R.string.model_viewer_background_white)
         ModelViewerBackground.Black -> stringResource(R.string.model_viewer_background_black)
+    }
+
+@Composable
+private fun CameraAnglePreset.label(): String =
+    when (this) {
+        CameraAnglePreset.Front -> stringResource(R.string.model_viewer_angle_front)
+        CameraAnglePreset.Side -> stringResource(R.string.model_viewer_angle_side)
+        CameraAnglePreset.Top -> stringResource(R.string.model_viewer_angle_top)
+        CameraAnglePreset.Iso -> stringResource(R.string.model_viewer_angle_iso)
+    }
+
+@Composable
+private fun MeshMaterialPreset.label(): String =
+    when (this) {
+        MeshMaterialPreset.Slate -> stringResource(R.string.model_viewer_material_slate)
+        MeshMaterialPreset.Clay -> stringResource(R.string.model_viewer_material_clay)
+        MeshMaterialPreset.Bronze -> stringResource(R.string.model_viewer_material_bronze)
+        MeshMaterialPreset.Mint -> stringResource(R.string.model_viewer_material_mint)
+        MeshMaterialPreset.Chalk -> stringResource(R.string.model_viewer_material_chalk)
     }
 
 internal fun ModelViewerControl.toggled(control: ModelViewerControl): ModelViewerControl =

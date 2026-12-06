@@ -56,6 +56,7 @@ import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.theme.spacing
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.FilionStaticSegmentedItem
 import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.filionSegmentedColors
 import dev.qtremors.filion.ui.filionTopAppBarColors
@@ -186,17 +187,16 @@ fun LicensesScreen(onNavigateBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             item(key = "licenses_notice") {
-                SegmentedListItem(
-                    onClick = {},
-                    shapes = expressiveSegmentedShapes(index = 0, count = 1),
-                    content = {
+                FilionStaticSegmentedItem(
+                    index = 0,
+                    count = 1,
+                    headlineContent = {
                         Text(
                             text = stringResource(R.string.licenses_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    },
-                    colors = filionSegmentedColors()
+                    }
                 )
             }
 

@@ -39,6 +39,7 @@ fun EmptyState(
     title: String,
     description: String? = null,
     actionLabel: String? = null,
+    actionIcon: ImageVector = Icons.Default.FolderOpen,
     onAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
@@ -119,7 +120,7 @@ fun EmptyState(
                     onClick = onAction,
                     shapes = ButtonDefaults.shapes()
                 ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(actionLabel)
                 }

@@ -41,6 +41,7 @@ import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ModelDetailsSheet
 import dev.qtremors.filion.ui.ViewerErrorCard
 import dev.qtremors.filion.ui.ViewerStatusCard
+import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.ui.showFilionToast
 import io.github.sceneview.SceneView
 import io.github.sceneview.SurfaceType
@@ -59,9 +60,11 @@ import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ModelViewerScreen(
@@ -103,9 +106,9 @@ fun ModelViewerScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
+    val haptics = rememberFilionHaptics()
 
     val formatBadge = remember(title, mimeType) { modelFormatBadge(title, mimeType) }
-    val isStl = remember(title, mimeType) { isStlModel(title, mimeType) }
 
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -140,6 +143,16 @@ fun ModelViewerScreen(
         animationSpec = FilionMotion.spatialSpring(),
         label = "modelLightBrightness"
     )
+    val animatedRotationX by animateFloatAsState(
+        targetValue = viewerState.rotationX,
+        animationSpec = FilionMotion.spatialSpring(),
+        label = "modelRotationX"
+    )
+    val animatedRotationY by animateFloatAsState(
+        targetValue = viewerState.rotationY,
+        animationSpec = FilionMotion.spatialSpring(),
+        label = "modelRotationY"
+    )
 
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -163,6 +176,8 @@ fun ModelViewerScreen(
 
     var modelInstance by remember(reference) { mutableStateOf<ModelInstance?>(null) }
     var assetStats by remember(reference) { mutableStateOf<ModelAssetStats?>(null) }
+    var parsedMesh by remember(reference) { mutableStateOf<ParsedMesh?>(null) }
+    var appliedMeshMaterial by remember(reference) { mutableStateOf(MeshMaterialPreset.Slate) }
 
     val modelViewerError = stringResource(R.string.model_viewer_error)
     val backgroundColor = when (viewerState.backgroundMode) {
@@ -215,6 +230,19 @@ fun ModelViewerScreen(
         )
     }
 
+    val applyCameraPreset: (CameraAnglePreset) -> Unit = { preset ->
+        autoRotationAngle = 0f
+        cameraResetTick += 1
+        viewerState = viewerState.copy(
+            autoRotate = false,
+            rotationX = preset.rotationX,
+            rotationY = preset.rotationY,
+            rotationZ = 0f,
+            panX = 0f,
+            panY = 0f
+        )
+    }
+
     BackHandler {
         when {
             playlistVisible -> playlistVisible = false
@@ -226,33 +254,49 @@ fun ModelViewerScreen(
         }
     }
 
-    LaunchedEffect(reference, isStl, modelLoader) {
+    LaunchedEffect(reference, title, mimeType, modelLoader) {
         viewerState = viewerState.copy(loading = true, errorMessage = null, activeAnimationIndex = 0)
         modelInstance = null
         assetStats = null
+        parsedMesh = null
         try {
-            if (isStl) {
-                val (loaded, parsed) = loadStlModelInstance(context, modelLoader, reference)
-                modelInstance = loaded
-                assetStats = extractStlAssetStats(parsed)
-            } else {
-                val loaded = loadSceneViewModelInstance(context, modelLoader, reference)
-                modelInstance = loaded
-                assetStats = extractGlbAssetStats(loaded)
-            }
+            val result = loadAnyModelInstance(
+                context = context,
+                modelLoader = modelLoader,
+                reference = reference,
+                displayName = title,
+                mimeType = mimeType,
+                material = viewerState.meshMaterial
+            )
+            modelInstance = result.instance
+            assetStats = result.stats
+            parsedMesh = result.parsedMesh
+            appliedMeshMaterial = viewerState.meshMaterial
             viewerState = viewerState.copy(loading = false)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             viewerState = viewerState.copy(
                 loading = false,
-                errorMessage = if (error is SecurityException) {
-                    resources.getString(R.string.model_viewer_permission_denied)
-                } else {
-                    error.localizedMessage ?: modelViewerError
+                errorMessage = when (error) {
+                    is SecurityException -> resources.getString(R.string.model_viewer_permission_denied)
+                    is ExternalGltfResourcesException -> resources.getString(R.string.model_viewer_external_gltf_error)
+                    else -> error.localizedMessage ?: modelViewerError
                 }
             )
             onLoadError?.invoke(error)
+        }
+    }
+
+    // Re-tint untextured procedural meshes (STL/OBJ/PLY/3MF) instantaneously without re-parsing disk files
+    LaunchedEffect(parsedMesh, viewerState.meshMaterial) {
+        val mesh = parsedMesh
+        if (mesh != null && !mesh.hasVertexColors && viewerState.meshMaterial != appliedMeshMaterial) {
+            val glbBuffer = withContext(Dispatchers.Default) {
+                buildGlbBufferFromMesh(mesh, viewerState.meshMaterial)
+            }
+            modelInstance = modelLoader.createModelInstance(glbBuffer)
+            appliedMeshMaterial = viewerState.meshMaterial
         }
     }
 
@@ -328,6 +372,7 @@ fun ModelViewerScreen(
                         )
                     },
                     onDoubleTap = { _, _ ->
+                        haptics.tap()
                         resetView()
                     }
                 )
@@ -339,8 +384,8 @@ fun ModelViewerScreen(
                     Node(
                         scale = Scale(animatedZoomScale),
                         rotation = Rotation(
-                            x = viewerState.rotationX,
-                            y = viewerState.rotationY + autoRotationAngle,
+                            x = animatedRotationX,
+                            y = animatedRotationY + autoRotationAngle,
                             z = viewerState.rotationZ
                         ),
                         position = Position(x = viewerState.panX, y = viewerState.panY, z = 0f)
@@ -397,12 +442,14 @@ fun ModelViewerScreen(
                 visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 state = viewerState,
                 animationNames = assetStats?.animationNames.orEmpty(),
+                supportsMeshMaterial = parsedMesh != null && parsedMesh?.hasVertexColors == false,
                 onStateChange = { updated ->
                     if (updated.backgroundMode != viewerState.backgroundMode) {
                         onDefaultBackgroundChange(updated.backgroundMode)
                     }
                     viewerState = updated
                 },
+                onSelectCameraPreset = applyCameraPreset,
                 onResetView = resetView,
                 onSaveSnapshot = if (!viewerState.loading && viewerState.errorMessage == null) saveRenderSnapshot else null,
                 onSketchView = if (!viewerState.loading && viewerState.errorMessage == null) sketchCurrentView else null,
@@ -431,6 +478,8 @@ fun ModelViewerScreen(
                     folderName = folderName,
                     canonicalKey = canonicalKey,
                     assetStats = assetStats,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
                     onShare = onShare,
                     onOpenWith = onOpenWith,
                     onOpenCanvas = onOpenCanvas,

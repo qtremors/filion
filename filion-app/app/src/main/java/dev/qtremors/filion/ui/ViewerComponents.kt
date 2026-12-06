@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.BottomSheetDefaults
@@ -38,6 +40,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,8 +71,9 @@ import dev.qtremors.filion.R
 import dev.qtremors.filion.settings.formatReadableFolderPath
 import dev.qtremors.filion.theme.expressiveSegmentedShapes
 import dev.qtremors.filion.viewer.ModelAssetStats
+import dev.qtremors.filion.viewer.ModelFormat
 import dev.qtremors.filion.viewer.ModelThumbnail
-import dev.qtremors.filion.viewer.isStlModel
+import dev.qtremors.filion.viewer.detectModelFormat
 import kotlinx.coroutines.launch
 
 @Composable
@@ -167,6 +172,8 @@ fun ModelDetailsSheet(
     folderName: String = "",
     canonicalKey: String = reference,
     assetStats: ModelAssetStats? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: (() -> Unit)? = null,
@@ -239,12 +246,34 @@ fun ModelDetailsSheet(
                         )
                     }
                 }
+                if (onToggleFavorite != null) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onToggleFavorite()
+                        },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarOutline,
+                            contentDescription = stringResource(
+                                if (isFavorite) R.string.remove_from_favorites else R.string.pin_to_favorites
+                            ),
+                            tint = if (isFavorite) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
             }
 
             // Metadata group
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                val hasGeometry = assetStats != null && (assetStats.meshCount > 0 || (assetStats.triangleCount ?: 0) > 0)
-                val hasAnimations = assetStats != null && assetStats.animationNames.isNotEmpty()
+                val stats = assetStats
+                val hasGeometry = stats != null && (stats.meshCount > 0 || (stats.triangleCount ?: 0) > 0)
+                val hasAnimations = stats != null && stats.animationNames.isNotEmpty()
                 val metaCount = (if (sizeBytes > 0L) 1 else 0) +
                     1 + // format
                     (if (hasGeometry) 1 else 0) +
@@ -253,71 +282,68 @@ fun ModelDetailsSheet(
                 var metaIdx = 0
 
                 if (sizeBytes > 0L) {
-                    SegmentedListItem(
-                        onClick = {},
-                        shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                    FilionStaticSegmentedItem(
+                        index = metaIdx++,
+                        count = metaCount,
                         leadingContent = {
                             IconBadge(icon = Icons.Default.Storage, key = "size")
                         },
-                        content = { Text(stringResource(R.string.model_detail_size)) },
-                        supportingContent = { Text(formatViewerFileSize(sizeBytes)) },
-                        colors = filionSegmentedColors()
+                        headlineContent = { Text(stringResource(R.string.model_detail_size)) },
+                        supportingContent = { Text(formatViewerFileSize(sizeBytes)) }
                     )
                 }
 
-                val formatLabel = when {
-                    isStlModel(displayName, mimeType) -> stringResource(R.string.model_format_stl)
-                    mimeType.isNullOrBlank() ||
-                        mimeType.equals("application/octet-stream", ignoreCase = true) ||
-                        mimeType.equals("model/gltf-binary", ignoreCase = true) ->
-                        stringResource(R.string.model_format_glb)
-                    else -> mimeType
+                val formatLabel = when (detectModelFormat(displayName, mimeType)) {
+                    ModelFormat.GLB -> stringResource(R.string.model_format_glb)
+                    ModelFormat.GLTF -> stringResource(R.string.model_format_gltf)
+                    ModelFormat.STL -> stringResource(R.string.model_format_stl)
+                    ModelFormat.OBJ -> stringResource(R.string.model_format_obj)
+                    ModelFormat.PLY -> stringResource(R.string.model_format_ply)
+                    ModelFormat.THREE_MF -> stringResource(R.string.model_format_3mf)
+                    null -> mimeType?.takeIf { it.isNotBlank() } ?: stringResource(R.string.model_format_glb)
                 }
-                SegmentedListItem(
-                    onClick = {},
-                    shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                FilionStaticSegmentedItem(
+                    index = metaIdx++,
+                    count = metaCount,
                     leadingContent = {
                         IconBadge(icon = Icons.AutoMirrored.Filled.InsertDriveFile, key = "format")
                     },
-                    content = { Text(stringResource(R.string.model_detail_format)) },
-                    supportingContent = { Text(formatLabel) },
-                    colors = filionSegmentedColors()
+                    headlineContent = { Text(stringResource(R.string.model_detail_format)) },
+                    supportingContent = { Text(formatLabel) }
                 )
 
-                if (hasGeometry && assetStats != null) {
-                    val geoSummary = if (assetStats.triangleCount != null) {
-                        stringResource(R.string.model_detail_stats_stl, assetStats.triangleCount)
+                if (stats != null && (stats.meshCount > 0 || (stats.triangleCount ?: 0) > 0)) {
+                    val geoSummary = if (stats.triangleCount != null) {
+                        stringResource(R.string.model_detail_stats_stl, stats.triangleCount)
                     } else {
-                        stringResource(R.string.model_detail_stats_glb, assetStats.meshCount, assetStats.materialCount)
+                        stringResource(R.string.model_detail_stats_glb, stats.meshCount, stats.materialCount)
                     }
-                    SegmentedListItem(
-                        onClick = {},
-                        shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                    FilionStaticSegmentedItem(
+                        index = metaIdx++,
+                        count = metaCount,
                         leadingContent = {
                             IconBadge(icon = Icons.Default.Category, key = "geometry")
                         },
-                        content = { Text(stringResource(R.string.model_detail_geometry)) },
-                        supportingContent = { Text(geoSummary) },
-                        colors = filionSegmentedColors()
+                        headlineContent = { Text(stringResource(R.string.model_detail_geometry)) },
+                        supportingContent = { Text(geoSummary) }
                     )
                 }
 
-                if (hasAnimations && assetStats != null) {
-                    SegmentedListItem(
-                        onClick = {},
-                        shapes = expressiveSegmentedShapes(index = metaIdx++, count = metaCount),
+                if (stats != null && stats.animationNames.isNotEmpty()) {
+                    FilionStaticSegmentedItem(
+                        index = metaIdx++,
+                        count = metaCount,
                         leadingContent = {
                             IconBadge(icon = Icons.Default.Animation, key = "animations")
                         },
-                        content = { Text(stringResource(R.string.model_detail_animations)) },
+                        headlineContent = { Text(stringResource(R.string.model_detail_animations)) },
                         supportingContent = {
                             Text(
-                                text = assetStats.animationNames.joinToString(", "),
+                                text = stats.animationNames.joinToString(", "),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        },
-                        colors = filionSegmentedColors()
+                        }
                     )
                 }
 

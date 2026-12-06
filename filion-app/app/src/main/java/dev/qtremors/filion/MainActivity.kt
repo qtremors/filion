@@ -96,8 +96,8 @@ import dev.qtremors.filion.theme.bounceClickable
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.showFilionToast
 import dev.qtremors.filion.viewer.ModelViewerScreen
-import dev.qtremors.filion.viewer.isStlModel
 import dev.qtremors.filion.viewer.isSupportedModelFile
+import dev.qtremors.filion.viewer.resolveModelMimeType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -818,7 +818,7 @@ private fun scanFileDirectory(dir: File, folderName: String, list: MutableList<M
             }
         } else if (isSupportedModelFile(file.name)) {
             val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
-            val resolvedMime = if (isStlModel(file.name)) "model/stl" else "model/gltf-binary"
+            val resolvedMime = resolveModelMimeType(file.name)
             list.add(
                 ModelTarget(
                     uri = Uri.fromFile(file),
@@ -871,11 +871,7 @@ private fun scanTreeUri(
                 } else if (isSupportedModelFile(name, mimeType)) {
                     val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
                     val authority = treeUri.authority ?: "content"
-                    val resolvedMime = when {
-                        mimeType.isNotBlank() -> mimeType
-                        isStlModel(name) -> "model/stl"
-                        else -> "model/gltf-binary"
-                    }
+                    val resolvedMime = resolveModelMimeType(name, mimeType)
                     results.add(
                         ModelTarget(
                             uri = fileUri,

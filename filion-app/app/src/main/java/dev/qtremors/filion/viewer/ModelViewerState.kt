@@ -14,6 +14,13 @@ enum class ModelViewerBackground {
     Black
 }
 
+enum class CameraAnglePreset(val rotationX: Float, val rotationY: Float) {
+    Front(0f, 0f),
+    Side(0f, 90f),
+    Top(90f, 0f),
+    Iso(25f, 35f)
+}
+
 data class ModelViewerState(
     val uiVisible: Boolean = true,
     val infoVisible: Boolean = false,
@@ -30,6 +37,7 @@ data class ModelViewerState(
     val zoomScale: Float = 1f,
     val lightBrightness: Float = 1f,
     val backgroundMode: ModelViewerBackground = ModelViewerBackground.Theme,
+    val meshMaterial: MeshMaterialPreset = MeshMaterialPreset.Slate,
     val loading: Boolean = true,
     val errorMessage: String? = null
 )

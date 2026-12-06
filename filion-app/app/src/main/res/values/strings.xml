@@ -33,7 +33,7 @@
 
     <!-- Home screen strings -->
     <string name="open_model">Open 3D Model</string>
-    <string name="open_model_description">Browse the system picker for any GLB or STL model</string>
+    <string name="open_model_description">Browse the system picker for any supported 3D model</string>
     <string name="refresh_models">Refresh models</string>
     <string name="open_settings">Open settings</string>
     <string name="section_folders">Folders</string>
@@ -43,12 +43,12 @@
     <string name="clear_recents">Clear</string>
     <string name="models_in_folder">Models in %1$s</string>
     <string name="no_models_in_folder">No models in this folder</string>
-    <string name="no_models_in_folder_description">Ensure .glb or .stl files are located in this folder and pull to refresh.</string>
+    <string name="no_models_in_folder_description">Place .glb, .gltf, .stl, .obj, .ply, or .3mf files in this folder and pull to refresh.</string>
     <string name="show_all">Show all</string>
     <string name="models_discovered">Models Discovered</string>
     <string name="models_discovered_count">%1$d Models Discovered</string>
     <string name="no_models_found">No 3D models found</string>
-    <string name="no_models_description">Add a scan folder or open a GLB or STL model directly.</string>
+    <string name="no_models_description">Add a scan folder or open a 3D model file directly.</string>
     <string name="add_scan_folder">Add Scan Folder</string>
     <string name="search_models">Search models</string>
     <string name="search_placeholder">Search 3D models…</string>
@@ -81,7 +81,7 @@
     <string name="scan_folders">Scan Folders</string>
     <string name="add_folder">Add Folder</string>
     <string name="remove_folder">Remove %1$s</string>
-    <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover GLB and STL models automatically.</string>
+    <string name="no_scan_folders_settings">No scan folders yet. Add a folder to discover 3D models automatically.</string>
 
     <!-- About -->
     <string name="about_title">About</string>
@@ -235,7 +235,7 @@
     <string name="sort_size_desc">Largest First</string>
     <string name="sort_size_asc">Smallest First</string>
     <string name="scroll_to_top">Scroll to top</string>
-    <string name="only_glb_supported">Only .glb and .stl 3D models are supported</string>
+    <string name="only_glb_supported">Supported 3D formats: .glb, .gltf, .stl, .obj, .ply, and .3mf</string>
     <string name="model_viewer_previous">Previous model</string>
     <string name="model_viewer_next">Next model</string>
     <string name="model_viewer_position">%1$d / %2$d</string>
@@ -305,4 +305,31 @@
     <string name="model_detail_stats_stl">%1$d triangles</string>
     <string name="model_detail_animations">Animations</string>
     <string name="model_viewer_animation_clip">Animation Clip</string>
+    <string name="model_format_gltf">glTF 2.0 (JSON)</string>
+    <string name="model_format_obj">OBJ (Wavefront Mesh)</string>
+    <string name="model_format_ply">PLY (Polygon File)</string>
+    <string name="model_format_3mf">3MF (3D Manufacturing)</string>
+    <string name="model_viewer_external_gltf_error">This .gltf file references external files. Use an embedded .gltf or .glb file.</string>
+    <string name="clear_recents_confirm_title">Clear Recently Opened?</string>
+    <string name="clear_recents_confirm_message">Removes your recent model history. Files on your device stay untouched.</string>
+    <string name="remove_folder_confirm_title">Remove Scan Folder?</string>
+    <string name="remove_folder_confirm_message">Stop scanning %1$s. Files on your device stay untouched.</string>
+    <string name="remove">Remove</string>
+    <string name="clear">Clear</string>
+    <string name="thumbnail_cache_title">Thumbnail Cache</string>
+    <string name="thumbnail_cache_empty">No cached renders</string>
+    <string name="thumbnail_cache_cleared">Thumbnail cache cleared</string>
+    <string name="model_viewer_camera_angle">Camera Angle</string>
+    <string name="model_viewer_angle_front">Front</string>
+    <string name="model_viewer_angle_side">Side</string>
+    <string name="model_viewer_angle_top">Top</string>
+    <string name="model_viewer_angle_iso">Iso</string>
+    <string name="model_viewer_mesh_material">Mesh Finish</string>
+    <string name="model_viewer_material_slate">Slate</string>
+    <string name="model_viewer_material_clay">Clay</string>
+    <string name="model_viewer_material_bronze">Bronze</string>
+    <string name="model_viewer_material_mint">Mint</string>
+    <string name="model_viewer_material_chalk">Chalk</string>
+    <string name="canvas_crop_reset">Reset</string>
+    <string name="canvas_crop_dimensions">%1$d × %2$d px</string>
 </resources>

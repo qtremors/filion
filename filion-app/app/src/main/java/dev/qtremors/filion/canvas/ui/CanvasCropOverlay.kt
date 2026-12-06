@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,7 @@ import dev.qtremors.filion.canvas.drawing.CanvasExportHelper
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasStroke
 import dev.qtremors.filion.canvas.model.CanvasTextItem
+import dev.qtremors.filion.ui.rememberFilionHaptics
 import dev.qtremors.filion.ui.showFilionToast
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -111,6 +114,8 @@ fun CanvasCropOverlay(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val density = LocalDensity.current
+    val haptics = rememberFilionHaptics()
     val scope = rememberCoroutineScope()
 
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -166,9 +171,17 @@ fun CanvasCropOverlay(
         cropBottom = cropTop + targetH
     }
 
+    val resetCrop = {
+        selectedPreset = AspectRatioPreset.FREE
+        cropLeft = 0.05f
+        cropTop = 0.05f
+        cropRight = 0.95f
+        cropBottom = 0.95f
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier
@@ -189,7 +202,10 @@ fun CanvasCropOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = {
+                            haptics.tap()
+                            onDismiss()
+                        },
                         shapes = IconButtonDefaults.shapes()
                     ) {
                         Icon(
@@ -197,11 +213,32 @@ fun CanvasCropOverlay(
                             contentDescription = stringResource(R.string.canvas_cancel)
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.canvas_crop),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.canvas_crop),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val bmp = fullBitmap
+                        if (bmp != null) {
+                            val outW = ((cropRight - cropLeft) * bmp.width).roundToInt().coerceAtLeast(1)
+                            val outH = ((cropBottom - cropTop) * bmp.height).roundToInt().coerceAtLeast(1)
+                            Text(
+                                text = stringResource(R.string.canvas_crop_dimensions, outW, outH),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        resetCrop()
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.canvas_crop_reset))
                 }
             }
 
@@ -254,8 +291,12 @@ fun CanvasCropOverlay(
                 bgOptions.forEach { (option, label) ->
                     FilterChip(
                         selected = selectedBgOption == option,
-                        onClick = { selectedBgOption = option },
+                        onClick = {
+                            haptics.tap()
+                            selectedBgOption = option
+                        },
                         label = { Text(label, maxLines = 1, softWrap = false) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -298,14 +339,13 @@ fun CanvasCropOverlay(
                         val imageOffsetX = (containerWidth - displayWidth) / 2f
                         val imageOffsetY = (containerHeight - displayHeight) / 2f
 
-                        // Image display
+                        // Image display (converted from px to dp so crop overlay aligns 1:1)
+                        val displayWidthDp = with(density) { displayWidth.toDp() }
+                        val displayHeightDp = with(density) { displayHeight.toDp() }
                         Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = stringResource(R.string.canvas_export_preview),
-                            modifier = Modifier.size(
-                                (displayWidth / containerWidth * constraints.maxWidth).roundToInt().dp,
-                                (displayHeight / containerHeight * constraints.maxHeight).roundToInt().dp
-                            )
+                            modifier = Modifier.size(displayWidthDp, displayHeightDp)
                         )
 
                         // Crop Mask & Borders Canvas
@@ -405,6 +445,7 @@ fun CanvasCropOverlay(
             ) {
                 OutlinedButton(
                     onClick = {
+                        haptics.tap()
                         val bmp = fullBitmap ?: return@OutlinedButton
                         val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
                         val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
@@ -429,6 +470,7 @@ fun CanvasCropOverlay(
                             }
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -442,6 +484,7 @@ fun CanvasCropOverlay(
 
                 Button(
                     onClick = {
+                        haptics.tap()
                         val bmp = fullBitmap ?: return@Button
                         val pxLeft = (cropLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1)
                         val pxTop = (cropTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1)
@@ -465,6 +508,7 @@ fun CanvasCropOverlay(
                             }
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary

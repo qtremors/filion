@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,10 +45,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,11 +68,18 @@ import dev.qtremors.filion.ui.ExpressiveSwitch
 import dev.qtremors.filion.ui.FilionListSurface
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.FilionSectionHeader
+import dev.qtremors.filion.ui.FilionStaticSegmentedItem
 import dev.qtremors.filion.ui.IconBadge
 import dev.qtremors.filion.ui.filionSegmentedColors
 import dev.qtremors.filion.ui.filionTopAppBarColors
+import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
+import dev.qtremors.filion.ui.showFilionToast
+import dev.qtremors.filion.viewer.ModelThumbnailCache
 import dev.qtremors.filion.viewer.ModelViewerBackground
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -91,6 +109,18 @@ fun SettingsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val haptics = rememberFilionHaptics()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var folderPendingRemoval by remember { mutableStateOf<FolderItem?>(null) }
+    var thumbCacheBytes by remember { mutableLongStateOf(0L) }
+    val thumbRevision = ModelThumbnailCache.revision
+
+    LaunchedEffect(thumbRevision) {
+        thumbCacheBytes = withContext(Dispatchers.IO) {
+            ModelThumbnailCache.cacheSizeBytes(context)
+        }
+    }
 
     FilionScreenScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -238,6 +268,44 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    SegmentedListItem(
+                        onClick = {
+                            if (thumbCacheBytes > 0L) {
+                                haptics.tap()
+                                scope.launch {
+                                    ModelThumbnailCache.clear(context)
+                                    thumbCacheBytes = 0L
+                                    context.showFilionToast(resources.getString(R.string.thumbnail_cache_cleared))
+                                }
+                            }
+                        },
+                        enabled = thumbCacheBytes > 0L,
+                        shapes = expressiveSegmentedShapes(index = 0, count = 1),
+                        leadingContent = {
+                            IconBadge(icon = Icons.Default.CleaningServices, key = "thumb_cache")
+                        },
+                        content = { Text(stringResource(R.string.thumbnail_cache_title)) },
+                        supportingContent = {
+                            Text(
+                                if (thumbCacheBytes > 0L) {
+                                    formatViewerFileSize(thumbCacheBytes)
+                                } else {
+                                    stringResource(R.string.thumbnail_cache_empty)
+                                }
+                            )
+                        },
+                        trailingContent = if (thumbCacheBytes > 0L) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.clear),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else null,
+                        colors = filionSegmentedColors()
+                    )
                 }
             }
 
@@ -280,13 +348,13 @@ fun SettingsScreen(
                                 val readablePath = remember(folder.uri) {
                                     formatReadableFolderPath(folder.uri)
                                 }
-                                SegmentedListItem(
-                                    onClick = {},
-                                    shapes = expressiveSegmentedShapes(index = index, count = folders.size),
+                                FilionStaticSegmentedItem(
+                                    index = index,
+                                    count = folders.size,
                                     leadingContent = {
                                         IconBadge(icon = Icons.Default.Folder, key = folder.displayName)
                                     },
-                                    content = { Text(folder.displayName) },
+                                    headlineContent = { Text(folder.displayName) },
                                     supportingContent = {
                                         Text(
                                             text = readablePath,
@@ -298,7 +366,7 @@ fun SettingsScreen(
                                         IconButton(
                                             onClick = {
                                                 haptics.tap()
-                                                onRemoveFolder(folder.uri)
+                                                folderPendingRemoval = folder
                                             },
                                             shapes = IconButtonDefaults.shapes()
                                         ) {
@@ -311,8 +379,7 @@ fun SettingsScreen(
                                                 tint = MaterialTheme.colorScheme.error
                                             )
                                         }
-                                    },
-                                    colors = filionSegmentedColors()
+                                    }
                                 )
                             }
                         }
@@ -452,5 +519,40 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    val pendingFolder = folderPendingRemoval
+    if (pendingFolder != null) {
+        AlertDialog(
+            onDismissRequest = { folderPendingRemoval = null },
+            title = { Text(stringResource(R.string.remove_folder_confirm_title)) },
+            text = {
+                Text(stringResource(R.string.remove_folder_confirm_message, pendingFolder.displayName))
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.tap()
+                        folderPendingRemoval = null
+                        onRemoveFolder(pendingFolder.uri)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.remove))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { folderPendingRemoval = null },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.canvas_cancel))
+                }
+            }
+        )
     }
 }

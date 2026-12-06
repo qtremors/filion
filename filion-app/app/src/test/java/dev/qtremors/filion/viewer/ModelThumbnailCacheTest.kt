@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,5 +41,10 @@ class ModelThumbnailCacheTest {
         assertNotNull(loaded)
         assertEquals(256, loaded!!.width)
         assertEquals(256, loaded.height)
+        assertTrue(ModelThumbnailCache.cacheSizeBytes(context) > 0L)
+
+        ModelThumbnailCache.clear(context)
+        assertEquals(0L, ModelThumbnailCache.cacheSizeBytes(context))
+        assertNull(ModelThumbnailCache.getFromMemory(key))
     }
 }
