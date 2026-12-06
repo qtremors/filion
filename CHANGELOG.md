@@ -1,10 +1,17 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.3
+> **Version:** 0.2.4
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.4] - 2026-12-06
+
+- Added custom user-created Model Collections with an expressive `CollectionsSheet` for creating, renaming, deleting, and assigning single or multiple models, plus collection filter chips on Home.
+- Added auto-appearing Format Filter chips (`GLB`, `STL`, `OBJ`, `PLY`, `3MF`, `GLTF`) on Home whenever a library contains multiple 3D formats, plus format-aware search matching.
+- Added long-press Multi-Select Batch Mode on Home list rows and Grid cards with a contextual top bar for Select All, batch Favorite/Unfavorite, batch Add to Collection, and multi-file Share (`ACTION_SEND_MULTIPLE`).
+- Added an interactive `LibraryOverviewSheet` on Home displaying model counts, total storage, Favorites/Collections summary cards, Material 3 Expressive `LinearWavyProgressIndicator` format breakdown bars (tap to filter), and quick-open Largest Models.
 
 ## [0.2.3] - 2026-12-06
 

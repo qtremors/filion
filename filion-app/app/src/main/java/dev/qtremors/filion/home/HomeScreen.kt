@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.FilterListOff
@@ -48,11 +51,13 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -105,10 +110,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +128,7 @@ import dev.qtremors.filion.ModelTarget
 import dev.qtremors.filion.R
 import dev.qtremors.filion.belongsToFolder
 import dev.qtremors.filion.settings.HomeViewMode
+import dev.qtremors.filion.settings.ModelCollection
 import dev.qtremors.filion.settings.ModelSortOrder
 import dev.qtremors.filion.sortedByOrder
 import dev.qtremors.filion.theme.FilionMotion
@@ -136,6 +145,7 @@ import dev.qtremors.filion.ui.ModelDetailsSheet
 import dev.qtremors.filion.ui.filionTopAppBarColors
 import dev.qtremors.filion.ui.formatViewerFileSize
 import dev.qtremors.filion.ui.rememberFilionHaptics
+import dev.qtremors.filion.ui.showFilionToast
 import dev.qtremors.filion.viewer.ModelThumbnail
 import dev.qtremors.filion.viewer.modelFormatBadge
 import kotlinx.coroutines.launch
@@ -146,27 +156,37 @@ internal fun filterAndSortModels(
     searchQuery: String,
     sortOrder: ModelSortOrder,
     favoritesOnly: Boolean = false,
-    favoriteKeys: Set<String> = emptySet()
+    favoriteKeys: Set<String> = emptySet(),
+    selectedCollection: ModelCollection? = null,
+    selectedFormatBadge: String? = null
 ): List<ModelTarget> {
-    val baseFiltered = if (favoritesOnly) {
-        localModels.filter { it.canonicalKey in favoriteKeys }
-    } else if (selectedFolder == null) {
-        localModels
-    } else {
-        localModels.filter { it.belongsToFolder(selectedFolder) }
+    val baseFiltered = when {
+        favoritesOnly -> localModels.filter { it.canonicalKey in favoriteKeys }
+        selectedCollection != null -> localModels.filter { it.canonicalKey in selectedCollection.modelKeys }
+        selectedFolder != null -> localModels.filter { it.belongsToFolder(selectedFolder) }
+        else -> localModels
     }
-    val trimmed = searchQuery.trim()
-    val queryFiltered = if (trimmed.isEmpty()) {
+    val formatFiltered = if (selectedFormatBadge.isNullOrBlank()) {
         baseFiltered
     } else {
         baseFiltered.filter {
+            modelFormatBadge(it.displayName, it.mimeType).equals(selectedFormatBadge, ignoreCase = true)
+        }
+    }
+    val trimmed = searchQuery.trim()
+    val queryFiltered = if (trimmed.isEmpty()) {
+        formatFiltered
+    } else {
+        formatFiltered.filter {
             it.displayName.contains(trimmed, ignoreCase = true) ||
-                it.folderName.contains(trimmed, ignoreCase = true)
+                it.folderName.contains(trimmed, ignoreCase = true) ||
+                modelFormatBadge(it.displayName, it.mimeType).contains(trimmed, ignoreCase = true)
         }
     }
     return queryFiltered.sortedByOrder(sortOrder)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     localModels: List<ModelTarget>,
@@ -191,6 +211,18 @@ fun HomeScreen(
     onSearchFocused: () -> Unit = {},
     selectedFolderUri: String? = null,
     onSelectedFolderUriChange: (String?) -> Unit = {},
+    collections: List<ModelCollection> = emptyList(),
+    selectedCollectionId: String? = null,
+    onSelectedCollectionIdChange: (String?) -> Unit = {},
+    selectedFormatBadge: String? = null,
+    onSelectedFormatBadgeChange: (String?) -> Unit = {},
+    onCreateCollection: (String, Set<String>) -> Unit = { _, _ -> },
+    onRenameCollection: (String, String) -> Unit = { _, _ -> },
+    onDeleteCollection: (String) -> Unit = {},
+    onToggleModelInCollection: (String, String) -> Unit = { _, _ -> },
+    onAddModelsToCollection: (String, Set<String>) -> Unit = { _, _ -> },
+    onBatchSetFavorite: (Set<String>, Boolean) -> Unit = { _, _ -> },
+    onShareMultipleModels: (List<ModelTarget>) -> Unit = {},
     sortOrder: ModelSortOrder = ModelSortOrder.NAME_ASC,
     onSortOrderChange: (ModelSortOrder) -> Unit = {},
     viewMode: HomeViewMode = HomeViewMode.LIST,
@@ -210,16 +242,29 @@ fun HomeScreen(
     val pullRefreshState = rememberPullToRefreshState()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberFilionHaptics()
     val scope = rememberCoroutineScope()
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var detailsModel by remember { mutableStateOf<ModelTarget?>(null) }
     var showClearRecentsConfirm by remember { mutableStateOf(false) }
+    var showOverviewSheet by remember { mutableStateOf(false) }
+    var collectionsSheetTargets by remember { mutableStateOf<Set<String>?>(null) }
+    var selectedModelKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val isSelectionMode = selectedModelKeys.isNotEmpty()
 
     val folderModelCounts = remember(localModels, folders) {
         folders.associate { folder ->
             folder.uri.toString() to localModels.count { it.belongsToFolder(folder) }
         }
+    }
+
+    val formatCounts = remember(localModels) {
+        localModels.groupingBy { modelFormatBadge(it.displayName, it.mimeType) }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
     }
 
     val favoriteCount = remember(localModels, favoriteModelKeys) {
@@ -230,9 +275,15 @@ fun HomeScreen(
         folders.firstOrNull { it.uri.toString() == selectedFolderUri }
     }
 
+    val selectedCollection = remember(collections, selectedCollectionId) {
+        collections.firstOrNull { it.id == selectedCollectionId }
+    }
+
     val displayedModels = remember(
         localModels,
         selectedFolderItem,
+        selectedCollection,
+        selectedFormatBadge,
         searchQuery,
         sortOrder,
         showFavoritesOnly,
@@ -244,7 +295,9 @@ fun HomeScreen(
             searchQuery = searchQuery,
             sortOrder = sortOrder,
             favoritesOnly = showFavoritesOnly,
-            favoriteKeys = favoriteModelKeys
+            favoriteKeys = favoriteModelKeys,
+            selectedCollection = selectedCollection,
+            selectedFormatBadge = selectedFormatBadge
         )
     }
 
@@ -254,8 +307,19 @@ fun HomeScreen(
 
     val showHeader = (isSearchActive && searchQuery.isNotBlank()) ||
         selectedFolderItem != null ||
+        selectedCollection != null ||
+        selectedFormatBadge != null ||
         showFavoritesOnly ||
         displayedModels.isNotEmpty()
+
+    val toggleModelSelection: (String) -> Unit = { key ->
+        haptics.tap()
+        selectedModelKeys = if (key in selectedModelKeys) {
+            selectedModelKeys - key
+        } else {
+            selectedModelKeys + key
+        }
+    }
 
     // Exact number of LazyColumn header items preceding the models list
     val headerItemCount = remember(isSearchActive, folders, localModels, recentModels, showHeader) {
@@ -299,7 +363,11 @@ fun HomeScreen(
         derivedStateOf { listState.firstVisibleItemIndex >= headerItemCount + threshold }
     }
 
-    BackHandler(enabled = isSearchActive) {
+    BackHandler(enabled = isSelectionMode) {
+        selectedModelKeys = emptySet()
+    }
+
+    BackHandler(enabled = isSearchActive && !isSelectionMode) {
         onSearchActiveChange(false)
         onSearchQueryChange("")
     }
@@ -315,7 +383,102 @@ fun HomeScreen(
     FilionScreenScaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            if (isSearchActive) {
+            if (isSelectionMode) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.selection_count, selectedModelKeys.size),
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    colors = filionTopAppBarColors(),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                selectedModelKeys = emptySet()
+                            },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.clear_selection)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                val allVisibleKeys = displayedModels.map { it.canonicalKey }.toSet()
+                                selectedModelKeys = if (selectedModelKeys.containsAll(allVisibleKeys)) {
+                                    emptySet()
+                                } else {
+                                    allVisibleKeys
+                                }
+                            },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = stringResource(R.string.select_all)
+                            )
+                        }
+                        val allFav = selectedModelKeys.all { it in favoriteModelKeys }
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                val keys = selectedModelKeys
+                                val targetFav = !allFav
+                                onBatchSetFavorite(keys, targetFav)
+                                context.showFilionToast(
+                                    resources.getString(
+                                        if (targetFav) R.string.batch_favorite_added else R.string.batch_favorite_removed,
+                                        keys.size
+                                    )
+                                )
+                                selectedModelKeys = emptySet()
+                            },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = if (allFav) Icons.Default.Star else Icons.Default.StarOutline,
+                                contentDescription = stringResource(
+                                    if (allFav) R.string.remove_from_favorites else R.string.pin_to_favorites
+                                )
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                collectionsSheetTargets = selectedModelKeys
+                            },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CollectionsBookmark,
+                                contentDescription = stringResource(R.string.add_to_collection)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                val chosen = localModels.filter { it.canonicalKey in selectedModelKeys }
+                                if (chosen.isNotEmpty()) {
+                                    onShareMultipleModels(chosen)
+                                }
+                                selectedModelKeys = emptySet()
+                            },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = stringResource(R.string.share)
+                            )
+                        }
+                    }
+                )
+            } else if (isSearchActive) {
                 TopAppBar(
                     title = {
                         OutlinedTextField(
@@ -520,12 +683,15 @@ fun HomeScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         item(key = "folder_all") {
-                                            val isAllSelected = selectedFolderUri == null && !showFavoritesOnly
+                                            val isAllSelected = selectedFolderUri == null &&
+                                                !showFavoritesOnly &&
+                                                selectedCollectionId == null
                                             FilterChip(
                                                 selected = isAllSelected,
                                                 onClick = {
                                                     haptics.tap()
                                                     onShowFavoritesOnlyChange(false)
+                                                    onSelectedCollectionIdChange(null)
                                                     onSelectedFolderUriChange(null)
                                                 },
                                                 label = {
@@ -567,7 +733,10 @@ fun HomeScreen(
                                                         haptics.tap()
                                                         val next = !showFavoritesOnly
                                                         onShowFavoritesOnlyChange(next)
-                                                        if (next) onSelectedFolderUriChange(null)
+                                                        if (next) {
+                                                            onSelectedFolderUriChange(null)
+                                                            onSelectedCollectionIdChange(null)
+                                                        }
                                                     },
                                                     label = {
                                                         Text(
@@ -599,15 +768,60 @@ fun HomeScreen(
                                             }
                                         }
 
+                                        items(collections, key = { "col_${it.id}" }) { col ->
+                                            val isColSelected = !showFavoritesOnly && selectedCollectionId == col.id
+                                            val colCount = localModels.count { it.canonicalKey in col.modelKeys }
+                                            FilterChip(
+                                                selected = isColSelected,
+                                                onClick = {
+                                                    haptics.tap()
+                                                    onShowFavoritesOnlyChange(false)
+                                                    onSelectedFolderUriChange(null)
+                                                    onSelectedCollectionIdChange(if (isColSelected) null else col.id)
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = col.name,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        fontWeight = if (isColSelected) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CollectionsBookmark,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                trailingIcon = {
+                                                    Text(
+                                                        text = colCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                ),
+                                                shape = CircleShape
+                                            )
+                                        }
+
                                         items(folders, key = { it.uri.toString() }) { folder ->
                                             val folderUriStr = folder.uri.toString()
-                                            val isFolderSelected = !showFavoritesOnly && selectedFolderUri == folderUriStr
+                                            val isFolderSelected = !showFavoritesOnly &&
+                                                selectedCollectionId == null &&
+                                                selectedFolderUri == folderUriStr
                                             val folderModelCount = folderModelCounts[folderUriStr] ?: 0
                                             FilterChip(
                                                 selected = isFolderSelected,
                                                 onClick = {
                                                     haptics.tap()
                                                     onShowFavoritesOnlyChange(false)
+                                                    onSelectedCollectionIdChange(null)
                                                     onSelectedFolderUriChange(if (isFolderSelected) null else folderUriStr)
                                                 },
                                                 label = {
@@ -639,6 +853,77 @@ fun HomeScreen(
                                                 ),
                                                 shape = CircleShape
                                             )
+                                        }
+
+                                        item(key = "manage_collections") {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    haptics.tap()
+                                                    collectionsSheetTargets = emptySet()
+                                                },
+                                                label = { Text(stringResource(R.string.collections)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                shape = CircleShape
+                                            )
+                                        }
+                                    }
+
+                                    if (formatCounts.size > 1) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            item(key = "format_all") {
+                                                val allFmt = selectedFormatBadge == null
+                                                FilterChip(
+                                                    selected = allFmt,
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        onSelectedFormatBadgeChange(null)
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            stringResource(R.string.format_all),
+                                                            style = MaterialTheme.typography.labelMedium
+                                                        )
+                                                    },
+                                                    shape = CircleShape,
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    )
+                                                )
+                                            }
+                                            items(formatCounts, key = { "fmt_${it.key}" }) { (badge, count) ->
+                                                val selected = selectedFormatBadge == badge
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        onSelectedFormatBadgeChange(if (selected) null else badge)
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            "$badge • $count",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                        )
+                                                    },
+                                                    shape = CircleShape,
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -719,6 +1004,7 @@ fun HomeScreen(
                                                             ModelItemActionMenu(
                                                                 isFavorite = isFav,
                                                                 onToggleFavorite = { onToggleFavorite(recent) },
+                                                                onAddToCollection = { collectionsSheetTargets = setOf(recent.canonicalKey) },
                                                                 onShowDetails = { detailsModel = recent },
                                                                 onOpenWith = { onOpenModelWith(recent) },
                                                                 onShare = { onShareModel(recent) },
@@ -787,6 +1073,8 @@ fun HomeScreen(
                                             stringResource(R.string.search_matching_count, displayedModels.size)
                                         } else if (showFavoritesOnly) {
                                             stringResource(R.string.favorites)
+                                        } else if (selectedCollection != null) {
+                                            selectedCollection.name
                                         } else if (selectedFolderItem != null) {
                                             stringResource(R.string.models_in_folder, selectedFolderItem.displayName)
                                         } else {
@@ -801,6 +1089,10 @@ fun HomeScreen(
 
                                     if (!isSearchActive && displayedModels.isNotEmpty()) {
                                         Surface(
+                                            onClick = {
+                                                haptics.tap()
+                                                showOverviewSheet = true
+                                            },
                                             shape = CircleShape,
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh
                                         ) {
@@ -819,10 +1111,12 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    if (!isSearchActive && (selectedFolderItem != null || showFavoritesOnly)) {
+                                    if (!isSearchActive && (selectedFolderItem != null || selectedCollection != null || selectedFormatBadge != null || showFavoritesOnly)) {
                                         TextButton(
                                             onClick = {
                                                 onShowFavoritesOnlyChange(false)
+                                                onSelectedCollectionIdChange(null)
+                                                onSelectedFormatBadgeChange(null)
                                                 onSelectedFolderUriChange(null)
                                             },
                                             shapes = ButtonDefaults.shapes()
@@ -837,6 +1131,22 @@ fun HomeScreen(
                                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(stringResource(R.string.add_folder))
+                                        }
+                                    }
+
+                                    if (!isSearchActive && localModels.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                haptics.tap()
+                                                showOverviewSheet = true
+                                            },
+                                            shapes = IconButtonDefaults.shapes()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Insights,
+                                                contentDescription = stringResource(R.string.library_overview),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
 
@@ -956,6 +1266,15 @@ fun HomeScreen(
                                     actionIcon = Icons.Default.FilterListOff,
                                     onAction = { onShowFavoritesOnlyChange(false) }
                                 )
+                            } else if (selectedCollection != null) {
+                                EmptyState(
+                                    icon = Icons.Default.CollectionsBookmark,
+                                    title = stringResource(R.string.no_models_in_collection),
+                                    description = stringResource(R.string.no_models_in_collection_description),
+                                    actionLabel = stringResource(R.string.show_all),
+                                    actionIcon = Icons.Default.FilterListOff,
+                                    onAction = { onSelectedCollectionIdChange(null) }
+                                )
                             } else if (selectedFolderItem != null) {
                                 EmptyState(
                                     icon = Icons.Default.FolderOpen,
@@ -990,15 +1309,23 @@ fun HomeScreen(
                                 row.forEach { model ->
                                     val isLastViewed = lastViewedModelKey != null && model.canonicalKey == lastViewedModelKey
                                     val isFav = model.canonicalKey in favoriteModelKeys
+                                    val isSelected = model.canonicalKey in selectedModelKeys
                                     ModelGridCard(
                                         model = model,
                                         isLastViewed = isLastViewed,
                                         isFavorite = isFav,
+                                        isSelected = isSelected,
                                         onClick = {
-                                            haptics.tap()
-                                            onSelectLocalModel(model, displayedModels)
+                                            if (isSelectionMode) {
+                                                toggleModelSelection(model.canonicalKey)
+                                            } else {
+                                                haptics.tap()
+                                                onSelectLocalModel(model, displayedModels)
+                                            }
                                         },
+                                        onLongClick = { toggleModelSelection(model.canonicalKey) },
                                         onToggleFavorite = { onToggleFavorite(model) },
+                                        onAddToCollection = { collectionsSheetTargets = setOf(model.canonicalKey) },
                                         onShowDetails = { detailsModel = model },
                                         onOpenWith = { onOpenModelWith(model) },
                                         onShare = { onShareModel(model) },
@@ -1017,6 +1344,7 @@ fun HomeScreen(
                         ) { index, model ->
                             val isLastViewed = lastViewedModelKey != null && model.canonicalKey == lastViewedModelKey
                             val isFav = model.canonicalKey in favoriteModelKeys
+                            val isSelected = model.canonicalKey in selectedModelKeys
                             val metadata = if (model.folderName.isNotBlank()) {
                                 "${model.folderName} • ${formatViewerFileSize(model.sizeBytes)}"
                             } else {
@@ -1024,18 +1352,40 @@ fun HomeScreen(
                             }
                             SegmentedListItem(
                                 onClick = {
-                                    haptics.tap()
-                                    onSelectLocalModel(model, displayedModels)
+                                    if (isSelectionMode) {
+                                        toggleModelSelection(model.canonicalKey)
+                                    } else {
+                                        haptics.tap()
+                                        onSelectLocalModel(model, displayedModels)
+                                    }
                                 },
+                                onLongClick = { toggleModelSelection(model.canonicalKey) },
                                 shapes = expressiveSegmentedShapes(index = index, count = displayedModels.size),
                                 leadingContent = {
-                                    ModelThumbnail(
-                                        canonicalKey = model.canonicalKey,
-                                        displayName = model.displayName,
-                                        size = 42.dp,
-                                        iconSize = 22.dp,
-                                        highlighted = isLastViewed
-                                    )
+                                    if (isSelected) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        ModelThumbnail(
+                                            canonicalKey = model.canonicalKey,
+                                            displayName = model.displayName,
+                                            size = 42.dp,
+                                            iconSize = 22.dp,
+                                            highlighted = isLastViewed
+                                        )
+                                    }
                                 },
                                 content = {
                                     Row(
@@ -1082,13 +1432,16 @@ fun HomeScreen(
                                     ModelItemActionMenu(
                                         isFavorite = isFav,
                                         onToggleFavorite = { onToggleFavorite(model) },
+                                        onAddToCollection = { collectionsSheetTargets = setOf(model.canonicalKey) },
                                         onShowDetails = { detailsModel = model },
                                         onOpenWith = { onOpenModelWith(model) },
                                         onShare = { onShareModel(model) }
                                     )
                                 },
                                 colors = ListItemDefaults.segmentedColors(
-                                    containerColor = if (isLastViewed) {
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                    } else if (isLastViewed) {
                                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                                     } else {
                                         MaterialTheme.colorScheme.surfaceBright
@@ -1143,7 +1496,7 @@ fun HomeScreen(
                     )
                 }
 
-                if (!isSearchActive) {
+                if (!isSearchActive && !isSelectionMode) {
                     SmallExtendedFloatingActionButton(
                         onClick = {
                             haptics.tap()
@@ -1180,6 +1533,56 @@ fun HomeScreen(
             onOpenWith = { onOpenModelWith(activeDetails) },
             onOpenCanvas = onOpenCanvas,
             onDismiss = { detailsModel = null }
+        )
+    }
+
+    if (showOverviewSheet) {
+        LibraryOverviewSheet(
+            models = localModels,
+            favoriteKeys = favoriteModelKeys,
+            collections = collections,
+            onFilterByFormat = { badge ->
+                onSelectedFormatBadgeChange(badge)
+            },
+            onOpenModel = { target ->
+                onSelectLocalModel(target, displayedModels)
+            },
+            onDismiss = { showOverviewSheet = false }
+        )
+    }
+
+    val colTargets = collectionsSheetTargets
+    if (colTargets != null) {
+        CollectionsSheet(
+            collections = collections,
+            targetModelKeys = colTargets,
+            onCreateCollection = { name, keys ->
+                onCreateCollection(name, keys)
+                if (keys.isNotEmpty()) {
+                    context.showFilionToast(resources.getString(R.string.added_to_collection, name))
+                    selectedModelKeys = emptySet()
+                }
+            },
+            onRenameCollection = onRenameCollection,
+            onDeleteCollection = { id ->
+                if (selectedCollectionId == id) onSelectedCollectionIdChange(null)
+                onDeleteCollection(id)
+            },
+            onToggleModelInCollection = onToggleModelInCollection,
+            onAddModelsToCollection = { colId, keys ->
+                onAddModelsToCollection(colId, keys)
+                val colName = collections.firstOrNull { it.id == colId }?.name.orEmpty()
+                if (colName.isNotBlank()) {
+                    context.showFilionToast(resources.getString(R.string.added_to_collection, colName))
+                }
+                selectedModelKeys = emptySet()
+            },
+            onSelectCollectionFilter = { colId ->
+                onShowFavoritesOnlyChange(false)
+                onSelectedFolderUriChange(null)
+                onSelectedCollectionIdChange(colId)
+            },
+            onDismiss = { collectionsSheetTargets = null }
         )
     }
 
@@ -1241,27 +1644,33 @@ private fun ModelFormatPill(badge: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ModelGridCard(
     model: ModelTarget,
     isLastViewed: Boolean,
     isFavorite: Boolean,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     onToggleFavorite: () -> Unit,
+    onAddToCollection: () -> Unit = {},
     onShowDetails: () -> Unit,
     onOpenWith: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = if (isLastViewed) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-    } else {
-        MaterialTheme.colorScheme.surfaceBright
+    val containerColor = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+        isLastViewed -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+        else -> MaterialTheme.colorScheme.surfaceBright
     }
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = modifier.bounceClickable(onClick = onClick)
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(
             modifier = Modifier.padding(
@@ -1276,13 +1685,30 @@ private fun ModelGridCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                ModelThumbnail(
-                    canonicalKey = model.canonicalKey,
-                    displayName = model.displayName,
-                    size = 44.dp,
-                    iconSize = 22.dp,
-                    highlighted = isLastViewed
-                )
+                if (isSelected) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                } else {
+                    ModelThumbnail(
+                        canonicalKey = model.canonicalKey,
+                        displayName = model.displayName,
+                        size = 44.dp,
+                        iconSize = 22.dp,
+                        highlighted = isLastViewed
+                    )
+                }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isFavorite) {
@@ -1296,6 +1722,7 @@ private fun ModelGridCard(
                     ModelItemActionMenu(
                         isFavorite = isFavorite,
                         onToggleFavorite = onToggleFavorite,
+                        onAddToCollection = onAddToCollection,
                         onShowDetails = onShowDetails,
                         onOpenWith = onOpenWith,
                         onShare = onShare
@@ -1346,6 +1773,7 @@ private fun ModelGridCard(
 private fun ModelItemActionMenu(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
+    onAddToCollection: (() -> Unit)? = null,
     onShowDetails: () -> Unit,
     onOpenWith: () -> Unit,
     onShare: () -> Unit,
@@ -1375,7 +1803,7 @@ private fun ModelItemActionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            val primaryCount = if (onRemoveRecent != null) 3 else 2
+            val primaryCount = 2 + (if (onAddToCollection != null) 1 else 0) + (if (onRemoveRecent != null) 1 else 0)
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(0, 2),
                 containerColor = MenuDefaults.groupVibrantContainerColor
@@ -1403,6 +1831,21 @@ private fun ModelItemActionMenu(
                     shape = MenuDefaults.itemShape(idx++, primaryCount).shape,
                     colors = MenuDefaults.itemVibrantColors()
                 )
+                if (onAddToCollection != null) {
+                    DropdownMenuItem(
+                        onClick = {
+                            haptics.tap()
+                            expanded = false
+                            onAddToCollection()
+                        },
+                        text = { Text(stringResource(R.string.add_to_collection)) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.CollectionsBookmark, contentDescription = null)
+                        },
+                        shape = MenuDefaults.itemShape(idx++, primaryCount).shape,
+                        colors = MenuDefaults.itemVibrantColors()
+                    )
+                }
                 DropdownMenuItem(
                     onClick = {
                         haptics.tap()

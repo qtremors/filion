@@ -26,9 +26,17 @@ private const val KEY_MODEL_SORT_ORDER = "model_sort_order"
 private const val KEY_HOME_VIEW_MODE = "home_view_mode"
 private const val KEY_FAVORITE_MODELS = "favorite_models"
 private const val KEY_CAMERA_BOOKMARKS = "camera_bookmarks"
+private const val KEY_MODEL_COLLECTIONS = "model_collections"
 private const val MAX_RECENT_MODELS = 15
 private const val MAX_BOOKMARKS_PER_MODEL = 6
 private const val MAX_BOOKMARKED_MODELS = 40
+
+@Immutable
+data class ModelCollection(
+    val id: String,
+    val name: String,
+    val modelKeys: Set<String> = emptySet()
+)
 
 @Immutable
 data class CameraBookmark(
@@ -264,6 +272,114 @@ class FilionPreferences(context: Context) {
         }
         preferences.edit { putStringSet(KEY_FAVORITE_MODELS, updated) }
         return added
+    }
+
+    fun setFavoriteModels(canonicalKeys: Collection<String>, favorite: Boolean) {
+        val updated = favoriteModelKeys().toMutableSet()
+        if (favorite) {
+            updated.addAll(canonicalKeys)
+        } else {
+            updated.removeAll(canonicalKeys.toSet())
+        }
+        preferences.edit { putStringSet(KEY_FAVORITE_MODELS, updated) }
+    }
+
+    fun modelCollections(): List<ModelCollection> {
+        val raw = preferences.getString(KEY_MODEL_COLLECTIONS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val result = mutableListOf<ModelCollection>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val name = obj.optString("name").trim()
+                if (id.isBlank() || name.isBlank()) continue
+                val keysArr = obj.optJSONArray("keys")
+                val keys = mutableSetOf<String>()
+                if (keysArr != null) {
+                    for (k in 0 until keysArr.length()) {
+                        val key = keysArr.optString(k)
+                        if (key.isNotBlank()) keys.add(key)
+                    }
+                }
+                result.add(ModelCollection(id = id, name = name, modelKeys = keys))
+            }
+            result
+        }.getOrDefault(emptyList())
+    }
+
+    fun createCollection(name: String, initialKeys: Set<String> = emptySet()): ModelCollection {
+        val trimmed = name.trim().ifBlank { "Collection" }
+        val created = ModelCollection(
+            id = "col_${System.currentTimeMillis()}_${(0..999).random()}",
+            name = trimmed,
+            modelKeys = initialKeys
+        )
+        val updated = modelCollections().toMutableList()
+        updated.add(created)
+        saveCollections(updated)
+        return created
+    }
+
+    fun renameCollection(id: String, newName: String): List<ModelCollection> {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) return modelCollections()
+        val updated = modelCollections().map { col ->
+            if (col.id == id) col.copy(name = trimmed) else col
+        }
+        saveCollections(updated)
+        return updated
+    }
+
+    fun deleteCollection(id: String): List<ModelCollection> {
+        val updated = modelCollections().filterNot { it.id == id }
+        saveCollections(updated)
+        return updated
+    }
+
+    fun toggleModelInCollection(collectionId: String, canonicalKey: String): List<ModelCollection> {
+        val updated = modelCollections().map { col ->
+            if (col.id == collectionId) {
+                val nextKeys = if (canonicalKey in col.modelKeys) {
+                    col.modelKeys - canonicalKey
+                } else {
+                    col.modelKeys + canonicalKey
+                }
+                col.copy(modelKeys = nextKeys)
+            } else {
+                col
+            }
+        }
+        saveCollections(updated)
+        return updated
+    }
+
+    fun addModelsToCollection(collectionId: String, canonicalKeys: Collection<String>): List<ModelCollection> {
+        val updated = modelCollections().map { col ->
+            if (col.id == collectionId) {
+                col.copy(modelKeys = col.modelKeys + canonicalKeys)
+            } else {
+                col
+            }
+        }
+        saveCollections(updated)
+        return updated
+    }
+
+    private fun saveCollections(collections: List<ModelCollection>) {
+        val arr = JSONArray()
+        for (col in collections) {
+            val keysArr = JSONArray()
+            col.modelKeys.forEach { keysArr.put(it) }
+            arr.put(
+                JSONObject().apply {
+                    put("id", col.id)
+                    put("name", col.name)
+                    put("keys", keysArr)
+                }
+            )
+        }
+        preferences.edit { putString(KEY_MODEL_COLLECTIONS, arr.toString()) }
     }
 
     fun folders(): List<Uri> = preferences

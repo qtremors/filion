@@ -341,4 +341,28 @@ class FilionPreferencesTest {
         preferences.removeCameraBookmark(key, "bm1")
         assertTrue(FilionPreferences(context).cameraBookmarksFor(key).isEmpty())
     }
+
+    @Test
+    fun `model collections support create, rename, toggle, batch add, and delete`() {
+        assertTrue(preferences.modelCollections().isEmpty())
+
+        val created = preferences.createCollection("Print Queue", setOf("k1"))
+        assertEquals("Print Queue", created.name)
+        assertEquals(setOf("k1"), created.modelKeys)
+
+        preferences.toggleModelInCollection(created.id, "k2")
+        assertEquals(setOf("k1", "k2"), FilionPreferences(context).modelCollections().first().modelKeys)
+
+        preferences.addModelsToCollection(created.id, listOf("k2", "k3"))
+        assertEquals(setOf("k1", "k2", "k3"), FilionPreferences(context).modelCollections().first().modelKeys)
+
+        preferences.renameCollection(created.id, "Active Prints")
+        assertEquals("Active Prints", FilionPreferences(context).modelCollections().first().name)
+
+        preferences.setFavoriteModels(listOf("k1", "k3"), favorite = true)
+        assertEquals(setOf("k1", "k3"), FilionPreferences(context).favoriteModelKeys())
+
+        preferences.deleteCollection(created.id)
+        assertTrue(FilionPreferences(context).modelCollections().isEmpty())
+    }
 }

@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
             var modelSortOrder by remember { mutableStateOf(preferences.modelSortOrder) }
             var homeViewMode by remember { mutableStateOf(preferences.homeViewMode) }
             var favoriteModelKeys by remember { mutableStateOf(preferences.favoriteModelKeys()) }
+            var modelCollections by remember { mutableStateOf(preferences.modelCollections()) }
             val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val systemDark = isSystemInDarkTheme()
 
@@ -220,6 +221,8 @@ class MainActivity : ComponentActivity() {
                 var homeSearchQuery by rememberSaveable { mutableStateOf("") }
                 var homeShouldFocusSearch by remember { mutableStateOf(false) }
                 var homeSelectedFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
+                var homeSelectedCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
+                var homeSelectedFormatBadge by rememberSaveable { mutableStateOf<String?>(null) }
                 var homeShowFavoritesOnly by rememberSaveable { mutableStateOf(false) }
                 var lastViewedModelKey by rememberSaveable { mutableStateOf<String?>(initialTarget?.canonicalKey) }
 
@@ -542,6 +545,32 @@ class MainActivity : ComponentActivity() {
                                     onSearchFocused = { homeShouldFocusSearch = false },
                                     selectedFolderUri = homeSelectedFolderUri,
                                     onSelectedFolderUriChange = { homeSelectedFolderUri = it },
+                                    collections = modelCollections,
+                                    selectedCollectionId = homeSelectedCollectionId,
+                                    onSelectedCollectionIdChange = { homeSelectedCollectionId = it },
+                                    selectedFormatBadge = homeSelectedFormatBadge,
+                                    onSelectedFormatBadgeChange = { homeSelectedFormatBadge = it },
+                                    onCreateCollection = { name, keys ->
+                                        preferences.createCollection(name, keys)
+                                        modelCollections = preferences.modelCollections()
+                                    },
+                                    onRenameCollection = { id, newName ->
+                                        modelCollections = preferences.renameCollection(id, newName)
+                                    },
+                                    onDeleteCollection = { id ->
+                                        modelCollections = preferences.deleteCollection(id)
+                                    },
+                                    onToggleModelInCollection = { colId, key ->
+                                        modelCollections = preferences.toggleModelInCollection(colId, key)
+                                    },
+                                    onAddModelsToCollection = { colId, keys ->
+                                        modelCollections = preferences.addModelsToCollection(colId, keys)
+                                    },
+                                    onBatchSetFavorite = { keys, fav ->
+                                        preferences.setFavoriteModels(keys, fav)
+                                        favoriteModelKeys = preferences.favoriteModelKeys()
+                                    },
+                                    onShareMultipleModels = { targets -> shareMultipleTargets(targets) },
                                     sortOrder = modelSortOrder,
                                     onSortOrderChange = { order ->
                                         preferences.modelSortOrder = order
@@ -703,6 +732,30 @@ class MainActivity : ComponentActivity() {
             type = target.mimeType
             putExtra(Intent.EXTRA_STREAM, target.uri)
             clipData = ClipData.newUri(contentResolver, target.displayName, target.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(sendIntent, getString(R.string.share)))
+        }.onFailure {
+            showFilionToast(getString(R.string.no_app_found))
+        }
+    }
+
+    private fun shareMultipleTargets(targets: List<ModelTarget>) {
+        if (targets.size == 1) {
+            shareTarget(targets.first())
+            return
+        }
+        val uris = ArrayList<Uri>(targets.map { it.uri })
+        val clip = ClipData.newUri(contentResolver, targets.first().displayName, targets.first().uri).apply {
+            for (i in 1 until targets.size) {
+                addItem(ClipData.Item(targets[i].uri))
+            }
+        }
+        val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            clipData = clip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {

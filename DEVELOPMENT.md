@@ -2,7 +2,7 @@
 
 > Architecture, implementation notes, conventions, and verification guidance for Filion development.
 
-**Version:** 0.2.3 | **Last Updated:** 2026-12-06
+**Version:** 0.2.4 | **Last Updated:** 2026-12-06
 **Scope:** Internal development, 3D rendering architecture, UI paradigms, testing, and release maintenance.
 
 ---
