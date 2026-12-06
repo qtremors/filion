@@ -251,15 +251,50 @@ class CanvasState(
         notifyChanged()
     }
 
-    fun loadSnapshot(snapshot: CanvasProjectSnapshot) {
+    fun loadSnapshot(snapshot: CanvasProjectSnapshot, notify: Boolean = false) {
         strokes = snapshot.strokes
         textItems = snapshot.textItems
         backgroundMode = snapshot.backgroundMode
         customBackgroundColor = snapshot.customBackgroundColor
         isToneInverted = snapshot.isToneInverted
         underlayImage = snapshot.underlayImage
+        activeStrokePoints = emptyList()
+        activeStylusPoints = emptyList()
+        isCurrentStrokeStylus = false
+        isActivelyDrawing = false
+        selectedTextId = null
+        zoomScale = 1f
+        panOffset = Offset.Zero
         history.clear()
-        notifyChanged()
+        canUndo = false
+        canRedo = false
+        if (notify) notifyChanged()
+    }
+
+    /**
+     * Resets canvas state cleanly for a new or switched sketchbook project without recording
+     * undo history from the prior project or triggering auto-save on the previous project ID.
+     */
+    fun resetForNewProject(
+        underlay: CanvasUnderlayImage? = null,
+        background: CanvasBackgroundMode = backgroundMode
+    ) {
+        strokes = emptyList()
+        textItems = emptyList()
+        activeStrokePoints = emptyList()
+        activeStylusPoints = emptyList()
+        isCurrentStrokeStylus = false
+        isActivelyDrawing = false
+        selectedTextId = null
+        backgroundMode = background
+        customBackgroundColor = null
+        isToneInverted = false
+        underlayImage = underlay
+        zoomScale = 1f
+        panOffset = Offset.Zero
+        history.clear()
+        canUndo = false
+        canRedo = false
     }
 
     fun undo() {

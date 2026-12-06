@@ -96,10 +96,10 @@ fun parseObjStream(
         if (line.isEmpty() || line[0] == '#') continue
 
         when {
-            line.startsWith("mtllib ", ignoreCase = true) && baseDir != null -> {
+            (line.startsWith("mtllib ", ignoreCase = true) || line.startsWith("mtllib\t", ignoreCase = true)) && baseDir != null -> {
                 val mtlRel = line.substring(7).trim()
-                val mtlFile = File(baseDir, mtlRel)
-                if (mtlFile.exists() && mtlFile.isFile && mtlFile.length() <= 4L * 1024 * 1024) {
+                val mtlFile = resolveSafeSiblingFile(baseDir, mtlRel)
+                if (mtlFile != null && mtlFile.length() <= 4L * 1024 * 1024) {
                     runCatching {
                         mtlFile.inputStream().use { materials.putAll(parseMtlStream(it)) }
                     }

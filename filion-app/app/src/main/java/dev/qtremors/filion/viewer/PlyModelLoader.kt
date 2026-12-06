@@ -98,7 +98,9 @@ fun parsePlyStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
     val plyFormat = format ?: error("Unsupported or missing PLY format")
     val vertexElement = elements.firstOrNull { it.name == "vertex" }
         ?: error("PLY file contains no vertex element")
-    require(vertexElement.count > 0) { "PLY file contains no vertices" }
+    require(vertexElement.count in 1..2_000_000) {
+        "PLY vertex count out of supported range: ${vertexElement.count}"
+    }
 
     val vertexCount = vertexElement.count
     val vPos = FloatArray(vertexCount * 3)
@@ -401,6 +403,8 @@ private fun normalizeColorComponent(value: Float, type: PlyScalarType): Float = 
     else -> if (value > 1f) (value / 255f).coerceIn(0f, 1f) else value.coerceIn(0f, 1f)
 }
 
+private const val MAX_PLY_ASCII_LINE_CHARS = 8192
+
 private fun readAsciiLine(stream: InputStream): String? {
     val sb = StringBuilder(64)
     var readAny = false
@@ -409,7 +413,12 @@ private fun readAsciiLine(stream: InputStream): String? {
         if (b == -1) return if (readAny) sb.toString() else null
         readAny = true
         if (b == '\n'.code) break
-        if (b != '\r'.code) sb.append(b.toChar())
+        if (b != '\r'.code) {
+            if (sb.length >= MAX_PLY_ASCII_LINE_CHARS) {
+                throw IllegalArgumentException("PLY line exceeds maximum supported length")
+            }
+            sb.append(b.toChar())
+        }
     }
     return sb.toString()
 }
@@ -428,7 +437,8 @@ private fun readBinaryScalarAsFloat(
     scratch: ByteArray,
     buf: ByteBuffer
 ): Float {
-    readFully(stream, scratch, 0, type.byteSize)
+    val got = readFully(stream, scratch, 0, type.byteSize)
+    if (got < type.byteSize) throw java.io.EOFException("Unexpected EOF in binary PLY")
     buf.position(0)
     return when (type) {
         PlyScalarType.CHAR -> buf.get().toFloat()
@@ -448,7 +458,8 @@ private fun readBinaryScalarAsInt(
     scratch: ByteArray,
     buf: ByteBuffer
 ): Int {
-    readFully(stream, scratch, 0, type.byteSize)
+    val got = readFully(stream, scratch, 0, type.byteSize)
+    if (got < type.byteSize) throw java.io.EOFException("Unexpected EOF in binary PLY")
     buf.position(0)
     return when (type) {
         PlyScalarType.CHAR -> buf.get().toInt()

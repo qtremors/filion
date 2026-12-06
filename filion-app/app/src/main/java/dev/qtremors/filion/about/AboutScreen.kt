@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.Source
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -98,6 +96,14 @@ fun AboutScreen(
                 )
             )
             context.showFilionToast(resources.getString(R.string.copied_to_clipboard))
+        }
+    }
+
+    val openUrlSafe: (Int) -> Unit = { urlRes ->
+        runCatching {
+            uriHandler.openUri(resources.getString(urlRes))
+        }.onFailure {
+            context.showFilionToast(resources.getString(R.string.no_app_found))
         }
     }
 
@@ -188,7 +194,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.developer_url))
+                                openUrlSafe(R.string.developer_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 0, count = 5),
                             content = { Text(stringResource(R.string.developer)) },
@@ -202,7 +208,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.website_url))
+                                openUrlSafe(R.string.website_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 1, count = 5),
                             content = { Text(stringResource(R.string.website)) },
@@ -216,7 +222,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.repository_full_url))
+                                openUrlSafe(R.string.repository_full_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 2, count = 5),
                             content = { Text(stringResource(R.string.repository)) },
@@ -230,7 +236,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.view_releases_url))
+                                openUrlSafe(R.string.view_releases_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 3, count = 5),
                             content = { Text(stringResource(R.string.view_releases)) },
@@ -244,7 +250,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.report_issue_url))
+                                openUrlSafe(R.string.report_issue_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 4, count = 5),
                             content = { Text(stringResource(R.string.report_issue)) },
@@ -281,7 +287,7 @@ fun AboutScreen(
                         SegmentedListItem(
                             onClick = {
                                 haptics.tap()
-                                uriHandler.openUri(resources.getString(R.string.project_license_url))
+                                openUrlSafe(R.string.project_license_url)
                             },
                             shapes = expressiveSegmentedShapes(index = 1, count = 3),
                             content = { Text(stringResource(R.string.project_license)) },

@@ -1,8 +1,10 @@
 package dev.qtremors.filion
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
@@ -716,7 +718,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveModelTarget(intent: Intent): ModelTarget? {
-        val uri = intent.data ?: intent.clipData?.getItemAt(0)?.uri ?: return null
+        if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) return null
+        val uri = intent.data
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            ?: return null
         runCatching {
             contentResolver.takePersistableUriPermission(
                 uri,
@@ -726,64 +731,86 @@ class MainActivity : ComponentActivity() {
         val displayName = queryColumn(uri, OpenableColumns.DISPLAY_NAME) { cursor, index -> cursor.getString(index) }
             ?: uri.lastPathSegment
             ?: "Model.glb"
-        val mimeType = intent.type ?: contentResolver.getType(uri) ?: "model/gltf-binary"
+        val rawMime = intent.type?.takeIf { it != "*/*" } ?: contentResolver.getType(uri)
+        val mimeType = resolveModelMimeType(displayName, rawMime)
         val sizeBytes = queryColumn(uri, OpenableColumns.SIZE) { cursor, index -> cursor.getLong(index) } ?: 0L
 
         return ModelTarget(
             uri = uri,
             displayName = displayName,
             mimeType = mimeType,
-            sizeBytes = sizeBytes
+            sizeBytes = sizeBytes,
+            folderName = "External"
         )
     }
 
+    private fun resolveShareableUri(uri: Uri): Uri {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val filePath = uri.path ?: return uri
+            val file = File(filePath)
+            return runCatching {
+                FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+            }.getOrDefault(uri)
+        }
+        return uri
+    }
+
     private fun shareTarget(target: ModelTarget) {
+        val shareUri = resolveShareableUri(target.uri)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = target.mimeType
-            putExtra(Intent.EXTRA_STREAM, target.uri)
-            clipData = ClipData.newUri(contentResolver, target.displayName, target.uri)
+            putExtra(Intent.EXTRA_STREAM, shareUri)
+            clipData = ClipData.newUri(contentResolver, target.displayName, shareUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching {
+        try {
             startActivity(Intent.createChooser(sendIntent, getString(R.string.share)))
-        }.onFailure {
+        } catch (_: ActivityNotFoundException) {
+            showFilionToast(getString(R.string.no_app_found))
+        } catch (_: SecurityException) {
             showFilionToast(getString(R.string.no_app_found))
         }
     }
 
     private fun shareMultipleTargets(targets: List<ModelTarget>) {
+        if (targets.isEmpty()) return
         if (targets.size == 1) {
             shareTarget(targets.first())
             return
         }
-        val uris = ArrayList<Uri>(targets.map { it.uri })
-        val clip = ClipData.newUri(contentResolver, targets.first().displayName, targets.first().uri).apply {
-            for (i in 1 until targets.size) {
-                addItem(ClipData.Item(targets[i].uri))
+        val shareUris = ArrayList<Uri>(targets.map { resolveShareableUri(it.uri) })
+        val clip = ClipData.newUri(contentResolver, targets.first().displayName, shareUris.first()).apply {
+            for (i in 1 until shareUris.size) {
+                addItem(ClipData.Item(shareUris[i]))
             }
         }
         val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, shareUris)
             clipData = clip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching {
+        try {
             startActivity(Intent.createChooser(sendIntent, getString(R.string.share)))
-        }.onFailure {
+        } catch (_: ActivityNotFoundException) {
+            showFilionToast(getString(R.string.no_app_found))
+        } catch (_: SecurityException) {
             showFilionToast(getString(R.string.no_app_found))
         }
     }
 
     private fun openTargetWithChooser(target: ModelTarget) {
+        val shareUri = resolveShareableUri(target.uri)
         val openIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(target.uri, target.mimeType)
-            clipData = ClipData.newUri(contentResolver, target.displayName, target.uri)
+            setDataAndType(shareUri, target.mimeType)
+            clipData = ClipData.newUri(contentResolver, target.displayName, shareUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching {
+        try {
             startActivity(Intent.createChooser(openIntent, getString(R.string.image_gallery_open_with)))
-        }.onFailure {
+        } catch (_: ActivityNotFoundException) {
+            showFilionToast(getString(R.string.no_app_found))
+        } catch (_: SecurityException) {
             showFilionToast(getString(R.string.no_app_found))
         }
     }

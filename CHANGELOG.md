@@ -1,10 +1,20 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.6
+> **Version:** 0.2.7
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.7] - 2026-12-06
+
+- Fixed Canvas New Sketch and 3D Viewer Sketch on View wiping the previously active sketch on disk and leaking its Undo stack into the new project (`CanvasState.resetForNewProject`).
+- Hardened `CanvasSketchbookStore` with `Mutex`-serialized disk mutations, atomic temp-file writes, 600 ms debounced auto-save, exit flush, skip-unchanged underlay encoding, lightweight direct `240x320` preview rendering, directory-scan index recovery, and legacy `CanvasPersistence` cleanup after migration.
+- Moved `CanvasProjectsSheet` thumbnail decoding off the main thread into `LazyColumn` + `produceState` IO with an `LruCache`.
+- Fixed `FileUriExposedException` when sharing or opening App Storage (`file://`) models by adding `<external-files-path>` to `file_paths.xml` and converting `file://` URIs via `FileProvider`.
+- Fixed `compareNaturalIgnoreCase` Comparator transitivity bug that could crash `TimSort` on libraries with 32+ similarly numbered models.
+- Blocked `../../` path traversal in `.gltf` external URI and `.obj` `mtllib` sibling loading, and added header/decompression size caps in PLY, OFF, and `.filioncanvas` ZIP readers plus EOF checks in binary PLY.
+- Enabled real R8 bytecode shrinking and obfuscation by removing the blanket `-keep class dev.qtremors.filion.**` rule, set strict offline backup rules (`allowBackup="false"`), switched Manifest intent filters to case-insensitive `pathAdvancedPattern` with PLY/OFF/STL MIME types and `.coff`, aligned splash/window backgrounds for Android 15+, and guarded all external `openUri` calls in About and Licenses.
 
 ## [0.2.6] - 2026-12-06
 

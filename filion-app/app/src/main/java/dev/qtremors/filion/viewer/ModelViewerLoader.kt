@@ -24,6 +24,43 @@ data class LoadedModelResult(
     val parsedMesh: ParsedMesh? = null
 )
 
+private const val MAX_DIRECT_MODEL_BYTES = 128L * 1024 * 1024
+private const val MAX_GLTF_EXTERNAL_TOTAL_BYTES = 64L * 1024 * 1024
+
+internal fun resolveSafeSiblingFile(baseDir: File?, relativePath: String): File? {
+    if (baseDir == null || relativePath.isBlank()) return null
+    val decoded = runCatching { Uri.decode(relativePath) }.getOrDefault(relativePath).trim()
+    if (decoded.isEmpty() || decoded.startsWith("/") || decoded.startsWith("\\") || decoded.contains(':')) {
+        return null
+    }
+    return runCatching {
+        val canonBase = baseDir.canonicalFile
+        val candidate = File(canonBase, decoded).canonicalFile
+        val basePrefix = canonBase.path.let { if (it.endsWith(File.separator)) it else "$it${File.separator}" }
+        if (candidate.path.startsWith(basePrefix) && candidate.exists() && candidate.isFile) {
+            candidate
+        } else {
+            null
+        }
+    }.getOrNull()
+}
+
+internal fun readStreamBounded(inputStream: InputStream, maxBytes: Long): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+        val n = inputStream.read(buf)
+        if (n <= 0) break
+        total += n
+        if (total > maxBytes) {
+            throw IllegalArgumentException("File exceeds maximum supported size (${maxBytes / (1024 * 1024)} MB)")
+        }
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
 internal fun ByteArray.toDirectByteBuffer(): ByteBuffer {
     return ByteBuffer.allocateDirect(size).apply {
         put(this@toDirectByteBuffer)
@@ -31,22 +68,24 @@ internal fun ByteArray.toDirectByteBuffer(): ByteBuffer {
     }
 }
 
-internal fun InputStream.readToDirectByteBuffer(): ByteBuffer {
-    val bytes = readBytes()
+internal fun InputStream.readToDirectByteBuffer(maxBytes: Long = MAX_DIRECT_MODEL_BYTES): ByteBuffer {
+    val bytes = readStreamBounded(this, maxBytes)
     require(bytes.isNotEmpty()) { "Model file is empty" }
     return bytes.toDirectByteBuffer()
 }
 
 /**
  * Inspects a `.gltf` JSON document and inlines relative sibling `.bin`/image files when [baseDir]
- * is available. Throws [ExternalGltfResourcesException] if external URIs cannot be resolved.
+ * is available. Rejects path traversal outside [baseDir] and throws [ExternalGltfResourcesException]
+ * if external URIs cannot be resolved.
  */
 internal fun prepareGltfDirectBuffer(rawBytes: ByteArray, baseDir: File? = null): ByteBuffer {
     require(rawBytes.isNotEmpty()) { "GLTF file is empty" }
-    val jsonText = rawBytes.toString(Charsets.UTF_8)
+    val jsonText = rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
     val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return rawBytes.toDirectByteBuffer()
 
     var modified = false
+    var totalExternalBytes = 0L
 
     fun resolveUriArray(arrayKey: String, defaultMime: String) {
         val arr = root.optJSONArray(arrayKey) ?: return
@@ -57,9 +96,12 @@ internal fun prepareGltfDirectBuffer(rawBytes: ByteArray, baseDir: File? = null)
             if (uriStr.startsWith("http://", ignoreCase = true) || uriStr.startsWith("https://", ignoreCase = true)) {
                 throw ExternalGltfResourcesException()
             }
-            val sibling = baseDir?.let { File(it, uriStr) }
-            if (sibling != null && sibling.exists() && sibling.isFile && sibling.length() <= 32L * 1024 * 1024) {
+            val sibling = resolveSafeSiblingFile(baseDir, uriStr)
+            if (sibling != null && sibling.length() <= 32L * 1024 * 1024 &&
+                totalExternalBytes + sibling.length() <= MAX_GLTF_EXTERNAL_TOTAL_BYTES
+            ) {
                 val data = sibling.readBytes()
+                totalExternalBytes += data.size
                 val mime = item.optString("mimeType").ifBlank { guessMimeForGltfAsset(uriStr, defaultMime) }
                 val encoded = Base64.encodeToString(data, Base64.NO_WRAP)
                 item.put("uri", "data:$mime;base64,$encoded")

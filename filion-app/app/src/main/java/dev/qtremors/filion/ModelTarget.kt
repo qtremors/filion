@@ -76,5 +76,9 @@ fun compareNaturalIgnoreCase(a: String, b: String): Int {
             j++
         }
     }
-    return lenA.compareTo(lenB)
+    val remCmp = (lenA - i).compareTo(lenB - j)
+    if (remCmp != 0) return remCmp
+    val ciCmp = a.compareTo(b, ignoreCase = true)
+    if (ciCmp != 0) return ciCmp
+    return a.compareTo(b)
 }

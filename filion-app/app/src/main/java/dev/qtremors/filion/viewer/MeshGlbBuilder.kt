@@ -121,7 +121,9 @@ fun isThreeMfModel(displayName: String, mimeType: String? = null): Boolean {
 }
 
 fun isOffModel(displayName: String, mimeType: String? = null): Boolean {
-    if (displayName.endsWith(".off", ignoreCase = true)) return true
+    if (displayName.endsWith(".off", ignoreCase = true) ||
+        displayName.endsWith(".coff", ignoreCase = true)
+    ) return true
     val lower = mimeType?.lowercase(Locale.US).orEmpty()
     return lower == "model/off" || lower == "application/off"
 }

@@ -3,4 +3,7 @@
     <cache-path
         name="canvas_exports"
         path="canvas_exports/" />
+    <external-files-path
+        name="app_storage_models"
+        path="." />
 </paths>

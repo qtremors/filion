@@ -72,7 +72,11 @@ import dev.qtremors.filion.settings.CanvasHapticsLevel
 import dev.qtremors.filion.theme.LocalHapticsEnabled
 import dev.qtremors.filion.ui.FilionScreenScaffold
 import dev.qtremors.filion.ui.showFilionToast
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -110,6 +114,8 @@ fun CanvasScreen(
     var activeProjectTitle by remember { mutableStateOf("") }
     var sketchbookLoaded by remember { mutableStateOf(false) }
     var showSketchbookSheet by remember { mutableStateOf(false) }
+    var pendingSaveJob by remember { mutableStateOf<Job?>(null) }
+    var hasDirtyChanges by remember { mutableStateOf(false) }
 
     // Pause AGSL progressive blur when system Power Save mode is active
     val powerManager = remember(context) {
@@ -162,21 +168,48 @@ fun CanvasScreen(
                 underlayImage = state.underlayImage,
                 isDarkTheme = isDarkTheme
             )
+            if (legacySnapshot != null) {
+                CanvasPersistence.clear(context)
+            }
             sketchbookProjects = listOf(saved)
         }
         sketchbookLoaded = true
     }
 
+    suspend fun flushActiveProjectNow() {
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
+        val projectId = activeProjectId ?: return
+        if (!hasDirtyChanges) return
+        hasDirtyChanges = false
+        CanvasSketchbookStore.saveProject(
+            context = context,
+            projectId = projectId,
+            title = activeProjectTitle.ifBlank {
+                resources.getString(R.string.canvas_sketch_default_name, 1)
+            },
+            strokes = state.strokes,
+            textItems = state.textItems,
+            backgroundMode = state.backgroundMode,
+            customBackgroundColor = state.customBackgroundColor,
+            isToneInverted = state.isToneInverted,
+            underlayImage = state.underlayImage,
+            isDarkTheme = isDarkTheme
+        )
+        sketchbookProjects = CanvasSketchbookStore.listProjects(context)
+    }
+
     LaunchedEffect(sketchbookLoaded, pendingUnderlayBitmap) {
         val incoming = pendingUnderlayBitmap
         if (sketchbookLoaded && incoming != null) {
+            flushActiveProjectNow()
             val freshId = CanvasSketchbookStore.newProjectId()
-            val freshTitle = pendingUnderlayTitle?.takeIf { it.isNotBlank() }?.let { "$it Sketch" }
-                ?: resources.getString(R.string.canvas_sketch_default_name, sketchbookProjects.size + 1)
-            state.clearCanvas()
-            state.setUnderlay(CanvasUnderlayImage(bitmap = incoming, alpha = 0.85f))
+            val freshTitle = pendingUnderlayTitle?.takeIf { it.isNotBlank() }?.let {
+                resources.getString(R.string.canvas_sketch_model_name, it)
+            } ?: resources.getString(R.string.canvas_sketch_default_name, sketchbookProjects.size + 1)
             activeProjectId = freshId
             activeProjectTitle = freshTitle
+            state.resetForNewProject(underlay = CanvasUnderlayImage(bitmap = incoming, alpha = 0.85f))
             CanvasSketchbookStore.saveProject(
                 context = context,
                 projectId = freshId,
@@ -194,46 +227,55 @@ fun CanvasScreen(
         }
     }
 
-    val persistActiveProject: () -> Unit = {
+    val scheduleDebouncedSave: () -> Unit = {
         val projectId = activeProjectId
         if (projectId != null) {
-            scope.launch {
-                CanvasSketchbookStore.saveProject(
-                    context = context,
-                    projectId = projectId,
-                    title = activeProjectTitle.ifBlank {
-                        resources.getString(R.string.canvas_sketch_default_name, 1)
-                    },
-                    strokes = state.strokes,
-                    textItems = state.textItems,
-                    backgroundMode = state.backgroundMode,
-                    customBackgroundColor = state.customBackgroundColor,
-                    isToneInverted = state.isToneInverted,
-                    underlayImage = state.underlayImage,
-                    isDarkTheme = isDarkTheme
-                )
-                sketchbookProjects = CanvasSketchbookStore.listProjects(context)
+            hasDirtyChanges = true
+            pendingSaveJob?.cancel()
+            pendingSaveJob = scope.launch {
+                delay(600L)
+                flushActiveProjectNow()
             }
         }
     }
 
-    // Connect auto-save listener
+    // Connect debounced auto-save listener and flush on exit
     DisposableEffect(state, activeProjectId, activeProjectTitle) {
         state.onChangeListener = {
-            CanvasPersistence.saveDebounced(
-                context = context,
-                scope = scope,
-                strokes = state.strokes,
-                textItems = state.textItems,
-                backgroundMode = state.backgroundMode,
-                customBackgroundColor = state.customBackgroundColor,
-                isToneInverted = state.isToneInverted,
-                underlayImage = state.underlayImage
-            )
-            persistActiveProject()
+            scheduleDebouncedSave()
         }
         onDispose {
             state.onChangeListener = null
+            pendingSaveJob?.cancel()
+            pendingSaveJob = null
+            val projectId = activeProjectId
+            if (hasDirtyChanges && projectId != null) {
+                hasDirtyChanges = false
+                val appContext = context.applicationContext
+                val titleSnap = activeProjectTitle.ifBlank {
+                    resources.getString(R.string.canvas_sketch_default_name, 1)
+                }
+                val strokesSnap = state.strokes.toList()
+                val textsSnap = state.textItems.toList()
+                val bgSnap = state.backgroundMode
+                val customBgSnap = state.customBackgroundColor
+                val invertedSnap = state.isToneInverted
+                val underlaySnap = state.underlayImage
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    CanvasSketchbookStore.saveProject(
+                        context = appContext,
+                        projectId = projectId,
+                        title = titleSnap,
+                        strokes = strokesSnap,
+                        textItems = textsSnap,
+                        backgroundMode = bgSnap,
+                        customBackgroundColor = customBgSnap,
+                        isToneInverted = invertedSnap,
+                        underlayImage = underlaySnap,
+                        isDarkTheme = isDarkTheme
+                    )
+                }
+            }
         }
     }
 
@@ -395,7 +437,7 @@ fun CanvasScreen(
                 },
                 onOpenSketchbook = {
                     state.closePanels()
-                    persistActiveProject()
+                    scope.launch { flushActiveProjectNow() }
                     showSketchbookSheet = true
                 },
                 canClear = state.strokes.isNotEmpty() || state.textItems.isNotEmpty() || state.underlayImage != null,
@@ -582,27 +624,29 @@ fun CanvasScreen(
                     activeProjectId = activeProjectId,
                     onSelectProject = { chosen ->
                         scope.launch {
+                            flushActiveProjectNow()
                             val snap = CanvasSketchbookStore.loadProject(context, chosen.id)
                             activeProjectId = chosen.id
                             activeProjectTitle = chosen.title
                             if (snap != null) {
                                 state.loadSnapshot(snap)
                             } else {
-                                state.clearCanvas()
+                                state.resetForNewProject()
                             }
                             context.showFilionToast(resources.getString(R.string.canvas_sketch_switched, chosen.title))
                         }
                     },
                     onCreateNewProject = {
                         scope.launch {
+                            flushActiveProjectNow()
                             val newId = CanvasSketchbookStore.newProjectId()
                             val newTitle = resources.getString(
                                 R.string.canvas_sketch_default_name,
                                 sketchbookProjects.size + 1
                             )
-                            state.clearCanvas()
                             activeProjectId = newId
                             activeProjectTitle = newTitle
+                            state.resetForNewProject()
                             CanvasSketchbookStore.saveProject(
                                 context = context,
                                 projectId = newId,
@@ -629,12 +673,18 @@ fun CanvasScreen(
                     },
                     onDuplicateProject = { target ->
                         scope.launch {
+                            flushActiveProjectNow()
                             CanvasSketchbookStore.duplicateProject(context, target.id)
                             sketchbookProjects = CanvasSketchbookStore.listProjects(context)
                         }
                     },
                     onDeleteProject = { target ->
                         scope.launch {
+                            if (activeProjectId == target.id) {
+                                pendingSaveJob?.cancel()
+                                pendingSaveJob = null
+                                hasDirtyChanges = false
+                            }
                             val remaining = CanvasSketchbookStore.deleteProject(context, target.id)
                             sketchbookProjects = remaining
                             if (activeProjectId == target.id) {
@@ -643,13 +693,13 @@ fun CanvasScreen(
                                     activeProjectId = next.id
                                     activeProjectTitle = next.title
                                     val snap = CanvasSketchbookStore.loadProject(context, next.id)
-                                    if (snap != null) state.loadSnapshot(snap) else state.clearCanvas()
+                                    if (snap != null) state.loadSnapshot(snap) else state.resetForNewProject()
                                 } else {
                                     val freshId = CanvasSketchbookStore.newProjectId()
                                     val freshTitle = resources.getString(R.string.canvas_sketch_default_name, 1)
                                     activeProjectId = freshId
                                     activeProjectTitle = freshTitle
-                                    state.clearCanvas()
+                                    state.resetForNewProject()
                                 }
                             }
                         }

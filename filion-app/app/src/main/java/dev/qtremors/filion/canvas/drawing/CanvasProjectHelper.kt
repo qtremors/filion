@@ -104,6 +104,25 @@ object CanvasProjectHelper {
         }
     }
 
+    private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
+    private const val MAX_UNDERLAY_BYTES = 32L * 1024 * 1024
+
+    private fun readZipEntryBounded(zis: ZipInputStream, maxBytes: Long): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) {
+                throw IllegalArgumentException("Canvas project entry exceeds maximum supported size")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     fun readZipFromStream(inputStream: InputStream): CanvasProjectSnapshot {
         var metadataJson: String? = null
         var underlayBitmap: Bitmap? = null
@@ -113,10 +132,10 @@ object CanvasProjectHelper {
             while (entry != null) {
                 when (entry.name) {
                     METADATA_ENTRY -> {
-                        metadataJson = zis.readBytes().toString(Charsets.UTF_8)
+                        metadataJson = readZipEntryBounded(zis, MAX_METADATA_BYTES).toString(Charsets.UTF_8)
                     }
                     UNDERLAY_ENTRY -> {
-                        val bytes = zis.readBytes()
+                        val bytes = readZipEntryBounded(zis, MAX_UNDERLAY_BYTES)
                         underlayBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     }
                 }

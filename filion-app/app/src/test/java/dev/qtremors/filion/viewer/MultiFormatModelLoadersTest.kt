@@ -396,4 +396,38 @@ class MultiFormatModelLoadersTest {
         assertEquals(0.0f, colors[9], 0.001f)
         assertEquals(1.0f, colors[11], 0.001f)
     }
+
+    @Test
+    fun `resolveSafeSiblingFile blocks path traversal and absolute paths`() {
+        val tempRoot = java.io.File(System.getProperty("java.io.tmpdir"), "filion_traversal_test_${System.nanoTime()}")
+        val sub = java.io.File(tempRoot, "models").apply { mkdirs() }
+        val secret = java.io.File(tempRoot, "secret.bin").apply { writeText("secret") }
+        val legit = java.io.File(sub, "tex.png").apply { writeText("png") }
+        try {
+            assertEquals(legit.canonicalFile, resolveSafeSiblingFile(sub, "tex.png"))
+            assertNull(resolveSafeSiblingFile(sub, "../secret.bin"))
+            assertNull(resolveSafeSiblingFile(sub, "..%2Fsecret.bin"))
+            assertNull(resolveSafeSiblingFile(sub, secret.absolutePath))
+            assertTrue(isOffModel("poly.coff"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `OFF and PLY parsers reject absurd vertex counts before allocating`() {
+        val maliciousOff = "OFF\n500000000 1 0\n".toByteArray(Charsets.UTF_8)
+        assertThrows(IllegalArgumentException::class.java) { parseOffBytes(maliciousOff) }
+
+        val maliciousPly = """
+            ply
+            format ascii 1.0
+            element vertex 500000000
+            property float x
+            property float y
+            property float z
+            end_header
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertThrows(IllegalArgumentException::class.java) { parsePlyBytes(maliciousPly) }
+    }
 }

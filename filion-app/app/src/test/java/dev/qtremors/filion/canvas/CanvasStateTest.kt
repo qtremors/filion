@@ -287,4 +287,26 @@ class CanvasStateTest {
         assertTrue(state.eraseStrokesAt(Offset(50f, 20f)))
         assertTrue(state.strokes.isEmpty())
     }
+
+    @Test
+    fun `resetForNewProject clears canvas and history without firing onChangeListener`() {
+        val state = CanvasState()
+        state.activeStrokePoints = listOf(Offset(0f, 0f), Offset(50f, 50f))
+        state.commitCurrentStroke()
+        state.addText("Note", Offset(10f, 10f))
+        state.setCustomBackground(Color.Yellow)
+        state.zoomScale = 2.5f
+
+        var changeCallbacks = 0
+        state.onChangeListener = { changeCallbacks++ }
+
+        state.resetForNewProject()
+
+        assertEquals(0, changeCallbacks)
+        assertTrue(state.strokes.isEmpty())
+        assertTrue(state.textItems.isEmpty())
+        assertEquals(1f, state.zoomScale)
+        assertEquals(null, state.customBackgroundColor)
+        assertFalse(state.canUndo)
+    }
 }

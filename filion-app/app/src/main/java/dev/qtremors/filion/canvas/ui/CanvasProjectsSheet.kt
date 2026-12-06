@@ -6,22 +6,25 @@
 package dev.qtremors.filion.canvas.ui
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -54,11 +57,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +96,7 @@ fun CanvasProjectsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = rememberFilionHaptics()
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val thumbCache = remember { LruCache<String, ImageBitmap>(24) }
 
     var pendingRename by remember { mutableStateOf<SketchProjectSummary?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -104,7 +112,6 @@ fun CanvasProjectsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -137,13 +144,28 @@ fun CanvasProjectsSheet(
             }
 
             if (projects.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    projects.forEachIndexed { index, project ->
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                ) {
+                    itemsIndexed(projects, key = { _, p -> p.id }) { index, project ->
                         val isActive = project.id == activeProjectId
                         var menuOpen by remember(project.id) { mutableStateOf(false) }
-                        val thumbBitmap = remember(project.thumbnailPath, project.updatedAtMs) {
-                            project.thumbnailPath?.let { path ->
-                                runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+                        val cacheKey = "${project.thumbnailPath}_${project.updatedAtMs}"
+                        val thumbBitmap by produceState<ImageBitmap?>(
+                            initialValue = thumbCache.get(cacheKey),
+                            key1 = cacheKey
+                        ) {
+                            val path = project.thumbnailPath
+                            if (path == null) {
+                                value = null
+                            } else {
+                                value = thumbCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
+                                    runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+                                }?.also { thumbCache.put(cacheKey, it) }
                             }
                         }
 
@@ -155,7 +177,8 @@ fun CanvasProjectsSheet(
                             },
                             shapes = expressiveSegmentedShapes(index = index, count = projects.size),
                             leadingContent = {
-                                if (thumbBitmap != null) {
+                                val thumb = thumbBitmap
+                                if (thumb != null) {
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(
@@ -169,7 +192,7 @@ fun CanvasProjectsSheet(
                                         modifier = Modifier.size(44.dp)
                                     ) {
                                         Image(
-                                            bitmap = thumbBitmap.asImageBitmap(),
+                                            bitmap = thumb,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()

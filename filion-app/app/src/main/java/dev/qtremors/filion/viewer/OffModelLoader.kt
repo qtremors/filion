@@ -46,7 +46,8 @@ fun parseOffStream(inputStream: InputStream, targetUnits: Float = 1.0f): ParsedM
     require(countsTokens.size >= 2) { "Invalid OFF header counts" }
     val vertexCount = countsTokens[0].toIntOrNull() ?: error("Invalid OFF vertex count")
     val faceCount = countsTokens[1].toIntOrNull() ?: error("Invalid OFF face count")
-    require(vertexCount > 0) { "OFF file contains no vertices" }
+    require(vertexCount in 1..2_000_000) { "OFF vertex count out of supported range: $vertexCount" }
+    require(faceCount in 0..4_000_000) { "OFF face count out of supported range: $faceCount" }
 
     val vPos = FloatArray(vertexCount * 3)
     val vCol = FloatArray(vertexCount * 3)

@@ -114,6 +114,28 @@ class ModelSortingTest {
         assertEquals(listOf("Bridge.glb"), searchedFavorites.map { it.displayName })
     }
 
+    @Test
+    fun `compareNaturalIgnoreCase is strictly transitive across leading-zero numeric chunks`() {
+        val a = "01_mesh"
+        val b = "1_mesh0"
+        val c = "1_mesh1"
+        assertTrue(compareNaturalIgnoreCase(a, b) < 0)
+        assertTrue(compareNaturalIgnoreCase(b, c) < 0)
+        assertTrue(compareNaturalIgnoreCase(a, c) < 0)
+
+        // Sort 48 models with mixed leading zeros to exercise TimSort contract check
+        val names = (0 until 48).map { i ->
+            when (i % 4) {
+                0 -> "01_mesh"
+                1 -> "1_mesh0"
+                2 -> "1_mesh1"
+                else -> "001_mesh"
+            }
+        }
+        val sorted = names.sortedWith(::compareNaturalIgnoreCase)
+        assertEquals(48, sorted.size)
+    }
+
     private fun sampleModel(name: String, sizeBytes: Long) = ModelTarget(
         uri = Uri.parse("content://example/$name"),
         displayName = name,
