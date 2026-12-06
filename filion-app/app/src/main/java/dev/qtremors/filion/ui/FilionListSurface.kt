@@ -1,15 +1,19 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package dev.qtremors.filion.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.theme.ExpressiveShapes
+import dev.qtremors.filion.theme.expressiveSegmentedShapes
 
 @Composable
 fun FilionListSurface(
@@ -18,7 +22,7 @@ fun FilionListSurface(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceBright,
         shape = ExpressiveShapes.large
     ) {
         Column(
@@ -26,4 +30,30 @@ fun FilionListSurface(
             content = content
         )
     }
+}
+
+/**
+ * Non-interactive Material 3 Expressive segmented row that matches
+ * [androidx.compose.material3.SegmentedListItem] geometry and colors without attaching
+ * a dead click ripple to static informational items.
+ */
+@Composable
+fun FilionStaticSegmentedItem(
+    index: Int,
+    count: Int,
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    supportingContent: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    ListItem(
+        modifier = modifier.fillMaxWidth(),
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        supportingContent = supportingContent,
+        shapes = expressiveSegmentedShapes(index = index, count = count),
+        colors = filionSegmentedColors(),
+        content = headlineContent
+    )
 }

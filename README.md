@@ -19,7 +19,7 @@
   <a href="https://github.com/qtremors/filion/releases"><img src="https://img.shields.io/github/downloads/qtremors/filion/latest/total?label=Latest%20Downloads&color=2da44e" alt="Latest Downloads"></a>
 </p>
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-10%2B-34A853?logo=android" alt="Android 10+">
+  <img src="https://img.shields.io/badge/Android-11%2B-34A853?logo=android" alt="Android 11+">
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="License">
 </p>
 
@@ -28,28 +28,29 @@
 
 ## Why Filion
 
-Filion is an offline Android 3D model viewer built for inspecting GLB models with smooth touch controls, real-time rendering, and folder scanning. It has no ads, trackers, accounts, network access, or hidden data collection.
+Filion is an offline Android 3D model viewer built for inspecting `.glb`, `.gltf`, `.stl`, `.obj`, `.ply`, `.3mf`, and `.off` models with smooth touch controls, real-time rendering, and folder scanning. It has no ads, trackers, accounts, network access, or hidden data collection.
 
 ## Download
 
-Download the latest APK from [GitHub Releases](https://github.com/qtremors/filion/releases) and install it on a device running Android 10 or newer.
+Download the latest APK from [GitHub Releases](https://github.com/qtremors/filion/releases) and install it on a device running Android 11 or newer.
 
-Filion uses Android's Storage Access Framework to access chosen folders and scan for GLB models safely.
+Filion uses Android's Storage Access Framework to access chosen folders and scan for supported 3D models safely.
 
 ## Features
 
-- **Private and offline:** No ads, accounts, trackers, data collection, or internet permission.
-- **3D model inspection:** 360-degree free orbit, 2-finger pan, pinch zoom, roll rotation, and double-tap reset.
-- **Auto-rotate screensaver:** Smooth turntable presentation mode with customizable rotation speeds.
-- **Live search and discovery:** Quick search filtering, pull-to-refresh folder rescanning, and grouped model lists.
-- **Lighting and environment:** Adjust scene brightness and switch between theme, dark, and light backgrounds.
-- **Custom folder scans:** Choose folders through Android Storage Access Framework, scan for GLB models recursively, and manage folder grants.
-- **System intent integration:** Open `.glb` files directly from file managers, downloads, or external applications via `ACTION_VIEW` intents.
-- **Model information:** Inspect model file names, byte sizes, MIME types, and document URI references.
-- **Sharing and export:** Share models or open them in other compatible applications without exposing private paths.
-- **Material 3 Expressive UI:** System, Light, Dark, and OLED Pure Black themes with dynamic Material You color matching and fluid spring motion.
+- **Private and offline:** No ads, accounts, trackers, cloud backup, or internet permission.
+- **Multi-format 3D rendering:** Load `.glb`, `.gltf`, `.stl`, `.obj` (with `.mtl` colors), `.ply`, `.3mf`, and `.off`/`.coff` models offline, with shading modes, ground grid, dimensions HUD, saved camera views, and offline GLB export.
+- **3D model inspection:** 360-degree free orbit, 2-finger pan, pinch zoom, roll rotation, double-tap reset, and built-in animation playback.
+- **Auto-rotate and showcase:** Smooth turntable presentation mode with customizable rotation speeds and full-screen showcase view.
+- **Studio lighting and environment:** Tactile circular brightness and 360-degree light orbit dials, tone presets, and theme, dark, or light backdrops.
+- **Library organization:** Recursive SAF folder scanning, live search, format filters, custom collections, favorites, multi-select batch actions, and cached 3D thumbnails.
+- **System intent integration:** Open supported 3D model files directly from file managers, downloads, or external applications via `ACTION_VIEW` intents.
+- **Model information:** Inspect file names, byte sizes, mesh/triangle stats, bounding-box dimensions, print estimates, and document URI references.
+- **Sharing and export:** Share models, save 3D renders to `Pictures/Filion`, or export non-glTF meshes as portable `.glb` files.
+- **Canvas sketchbook:** Multi-page vector sketchbook with pens, shapes, arrows, text, eyedropper, image underlays, aspect-ratio crop, PNG/PDF export, and `.filioncanvas` project files.
+- **Material 3 Expressive UI:** System, Light, Dark, and true pure-black OLED themes with six Accent Color presets, dynamic Material You wallpaper matching, and fluid spring motion.
 
-## Community and support
+## Community and Support
 
 - Join the [Discord community](https://discord.gg/QgUjuNj9U8).
 - Report bugs or request features through [GitHub Issues](https://github.com/qtremors/filion/issues).
@@ -60,13 +61,13 @@ Filion uses Android's Storage Access Framework to access chosen folders and scan
 
 Filion is built by [Tremors](https://github.com/qtremors) with Kotlin and the Android platform. Thanks to the maintainers of:
 
-- [Google Filament](https://github.com/google/filament) and [SceneView](https://github.com/SceneView/sceneview) for 3D graphics rendering and GLTF/GLB loading
+- [Google Filament](https://github.com/google/filament) and [SceneView](https://github.com/SceneView/sceneview) for 3D graphics rendering and glTF/GLB loading
 - [AndroidX](https://developer.android.com/jetpack/androidx), [Jetpack Compose](https://developer.android.com/compose), and [Material 3](https://m3.material.io/)
 - [Kotlin](https://kotlinlang.org/) and [Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines)
 
 The app's **Settings → About → Open Source Licenses** screen lists its runtime libraries and their licenses. Third-party notices are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## For developers
+## For Developers
 
 Architecture, project structure, technology choices, setup, build commands, testing, convention checks, and release signing live in [DEVELOPMENT.md](DEVELOPMENT.md).
 

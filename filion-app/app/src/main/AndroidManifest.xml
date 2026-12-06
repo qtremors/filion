@@ -7,7 +7,7 @@
         tools:node="remove" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -19,13 +19,14 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.App.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Intent filter for viewing model/gltf-binary mime-type -->
+            <!-- Intent filter for viewing supported 3D model mime-types -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -33,9 +34,22 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="model/gltf-binary" />
+                <data android:mimeType="model/gltf+json" />
+                <data android:mimeType="model/stl" />
+                <data android:mimeType="application/sla" />
+                <data android:mimeType="application/vnd.ms-pki.stl" />
+                <data android:mimeType="model/x.stl-binary" />
+                <data android:mimeType="model/x.stl-ascii" />
+                <data android:mimeType="model/obj" />
+                <data android:mimeType="model/ply" />
+                <data android:mimeType="application/ply" />
+                <data android:mimeType="model/3mf" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="model/off" />
+                <data android:mimeType="application/off" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb extension fallback (when mime-type is present but generic, e.g. application/octet-stream) -->
+            <!-- Intent filter for viewing 3D model extension fallback (generic mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -44,13 +58,17 @@
                 <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
-                <data android:pathPattern=".*\\.glb" />
-                <data android:pathPattern=".*\\..*\\.glb" />
-                <data android:pathPattern=".*\\..*\\..*\\.glb" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathAdvancedPattern=".*\.[gG][lL][bB]" />
+                <data android:pathAdvancedPattern=".*\.[gG][lL][tT][fF]" />
+                <data android:pathAdvancedPattern=".*\.[sS][tT][lL]" />
+                <data android:pathAdvancedPattern=".*\.[oO][bB][jJ]" />
+                <data android:pathAdvancedPattern=".*\.[pP][lL][yY]" />
+                <data android:pathAdvancedPattern=".*\.[3][mM][fF]" />
+                <data android:pathAdvancedPattern=".*\.[oO][fF][fF]" />
+                <data android:pathAdvancedPattern=".*\.[cC][oO][fF][fF]" />
             </intent-filter>
 
-            <!-- Intent filter for viewing .glb extension fallback (when mime-type is missing) -->
+            <!-- Intent filter for viewing 3D model extension fallback (missing mime-type) -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -58,13 +76,26 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:host="*" />
-                <data android:pathPattern=".*\\.glb" />
-                <data android:pathPattern=".*\\..*\\.glb" />
-                <data android:pathPattern=".*\\..*\\..*\\.glb" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.glb" />
+                <data android:pathAdvancedPattern=".*\.[gG][lL][bB]" />
+                <data android:pathAdvancedPattern=".*\.[gG][lL][tT][fF]" />
+                <data android:pathAdvancedPattern=".*\.[sS][tT][lL]" />
+                <data android:pathAdvancedPattern=".*\.[oO][bB][jJ]" />
+                <data android:pathAdvancedPattern=".*\.[pP][lL][yY]" />
+                <data android:pathAdvancedPattern=".*\.[3][mM][fF]" />
+                <data android:pathAdvancedPattern=".*\.[oO][fF][fF]" />
+                <data android:pathAdvancedPattern=".*\.[cC][oO][fF][fF]" />
             </intent-filter>
         </activity>
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

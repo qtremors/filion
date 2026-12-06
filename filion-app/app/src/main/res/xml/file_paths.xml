@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="canvas_exports"
+        path="canvas_exports/" />
+    <external-files-path
+        name="app_storage_models"
+        path="." />
+</paths>

@@ -21,6 +21,3 @@
 # SceneView 3D rendering library
 -keep class io.github.sceneview.** { *; }
 -dontwarn io.github.sceneview.**
-
-# Filion application domain and UI models
--keep class dev.qtremors.filion.** { *; }

@@ -1,0 +1,659 @@
+/*
+ * Project site kit 1.0: the pure black base every app site shares. Copy it unchanged.
+ * site.css loads after it, sets the app's accent roles (generated from the app's seed)
+ * and builds everything that makes the site its own: hero, features, shapes, rhythm.
+ */
+
+@font-face {
+  font-family: "Roboto Flex";
+  src: url("assets/fonts/RobotoFlex-Latin.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Pure black surfaces, the same steps as the apps' toOled(). Fixed on every site. */
+  --surface-container: #000;
+  --surface-bright: #141414;
+  --surface-container-high: #1a1a1a;
+  --surface-container-highest: #262626;
+
+  /* Accent roles: neutral fallbacks. site.css replaces them with the app's SchemeTonalSpot dark set. */
+  --primary: #c6c6c6;
+  --on-primary: #1a1a1a;
+  --primary-container: #333;
+  --on-primary-container: #e2e2e2;
+  --secondary-container: #3a3a3a;
+  --on-secondary-container: #e2e2e2;
+  --tertiary-container: #404040;
+  --on-tertiary-container: #e2e2e2;
+  --on-surface: #e3e3e3;
+  --on-surface-variant: #c4c4c4;
+  --outline: #8e8e8e;
+  --outline-variant: #444;
+
+  --shape-xs: 4px;
+  --shape-sm: 12px;
+  --shape-md: 16px;
+  --shape-lg: 20px;
+  --shape-xl: 28px;
+  --shape-full: 999px;
+
+  --font: "Roboto Flex", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font);
+  --mono: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* Damped springs sampled into linear(): zeta 0.8. */
+  --spring: linear(0, 0.035, 0.121, 0.234, 0.355, 0.474, 0.584, 0.681, 0.763, 0.83, 0.884, 0.925, 0.957, 0.979, 0.995, 1.005, 1.011, 1.014, 1.015, 1.015, 1.014, 1.012, 1.01, 1.008, 1.007, 1.005, 1.004, 1.003, 1.002, 1.001, 1);
+  --spring-fast: linear(0, 0.047, 0.156, 0.29, 0.427, 0.553, 0.663, 0.754, 0.826, 0.882, 0.923, 0.953, 0.974, 0.988, 0.997, 1.002, 1.005, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
+
+  --gutter: 20px;
+  --max: 1120px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
+  display: block;
+}
+
+/* Components set display; this keeps the hidden attribute working on them. */
+[hidden] {
+  display: none !important;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+p {
+  margin: 0;
+}
+
+code {
+  padding: 0.1em 0.4em;
+  border-radius: 6px;
+  background: var(--surface-container-highest);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-sm {
+  width: 16px;
+  height: 16px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.container.narrow {
+  max-width: 820px;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.skip:focus {
+  left: 16px;
+  top: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--shape-full);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Buttons: pills at least 48px tall whose corners tighten with a spring when pressed. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--shape-full);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-radius 240ms var(--spring-fast), transform 240ms var(--spring-fast), filter 150ms ease-out;
+}
+
+.btn:active {
+  border-radius: 14px;
+  transform: scale(0.97);
+}
+
+.btn-sm {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.btn-filled {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn-tonal {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.btn-outline {
+  box-shadow: inset 0 0 0 1px var(--outline-variant);
+  color: var(--on-surface);
+}
+
+.btn.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 240ms var(--spring-fast);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+.text-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    filter: brightness(1.08);
+  }
+
+  .icon-btn:hover {
+    background: var(--surface-container-high);
+    color: var(--on-surface);
+  }
+
+  .text-link:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* Navigation: a floating pill. */
+.nav-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: max(10px, env(safe-area-inset-top)) 12px 0;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--shape-full);
+  background: rgb(26 26 26 / 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  font-weight: 650;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.brand img {
+  border-radius: 8px;
+}
+
+.nav-links {
+  display: none;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+.nav-links a {
+  padding: 8px 14px;
+  border-radius: var(--shape-full);
+  color: var(--on-surface-variant);
+  font-size: 15px;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+@media (hover: hover) {
+  .nav-links a:hover {
+    background: var(--surface-container-highest);
+    color: var(--on-surface);
+  }
+}
+
+/* Sections */
+.section {
+  padding: 72px 0;
+}
+
+.section-head {
+  max-width: 40rem;
+  margin: 0 auto 36px;
+  text-align: center;
+}
+
+.kicker {
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-size: clamp(1.9rem, 6vw, 2.75rem);
+  font-weight: 700;
+  font-variation-settings: "opsz" 48;
+}
+
+.section-lead {
+  margin-top: 12px;
+  color: var(--on-surface-variant);
+  font-size: 17px;
+}
+
+/* Stats: a connected group of chips. Hidden until GitHub answers. */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--surface-bright);
+  color: var(--outline);
+  font-size: 14px;
+}
+
+/* First and last visible chip, whichever stats GitHub returned. */
+.stats li:not(:not([hidden]) ~ li) {
+  border-top-left-radius: var(--shape-lg);
+  border-bottom-left-radius: var(--shape-lg);
+}
+
+.stats li:not(:has(~ li:not([hidden]))) {
+  border-top-right-radius: var(--shape-lg);
+  border-bottom-right-radius: var(--shape-lg);
+}
+
+.stats strong {
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Connected groups: children 2px apart, inner corners 6px, outer 24px. */
+.group {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group > * {
+  border-radius: 6px;
+  background: var(--surface-bright);
+}
+
+.group > :first-child {
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+}
+
+.group > :last-child {
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 14px 20px;
+  border-radius: inherit;
+  transition: background-color 150ms ease-out;
+}
+
+.row h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.row p {
+  margin-top: 2px;
+  color: var(--on-surface-variant);
+  font-size: 14px;
+}
+
+.row-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--shape-md);
+  background: var(--surface-container-highest);
+  color: var(--primary);
+}
+
+.row .trail {
+  margin-left: auto;
+  color: var(--on-surface-variant);
+}
+
+.is-recommended .row-icon {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.tag {
+  padding: 2px 10px;
+  border-radius: var(--shape-full);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  a.row:hover {
+    background: var(--surface-container-high);
+  }
+}
+
+/* Developer */
+.dev-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 28px;
+  border-radius: var(--shape-xl);
+  background: var(--surface-bright);
+  text-align: center;
+}
+
+.avatar {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: cover;
+}
+
+.dev-card h3 {
+  font-size: 24px;
+}
+
+.dev-role {
+  margin-top: 2px;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.dev-bio {
+  margin-top: 10px;
+  color: var(--on-surface-variant);
+}
+
+.social {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.social .icon-btn {
+  background: var(--surface-container-highest);
+}
+
+/* Credits */
+.credits {
+  display: grid;
+  gap: 12px;
+}
+
+.card {
+  padding: 24px;
+  border-radius: var(--shape-xl);
+  background: var(--surface-bright);
+}
+
+.card h3 {
+  font-size: 18px;
+}
+
+.card p {
+  margin-top: 10px;
+  color: var(--on-surface-variant);
+}
+
+/* Footer */
+.footer {
+  padding: 36px 0 max(36px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--surface-bright);
+}
+
+.footer-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.footer .brand {
+  margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.footer-links a {
+  padding: 8px 12px;
+  border-radius: var(--shape-full);
+  color: var(--on-surface-variant);
+  font-size: 15px;
+}
+
+@media (hover: hover) {
+  .footer-links a:hover {
+    background: var(--surface-bright);
+    color: var(--on-surface);
+  }
+}
+
+.footer-note {
+  color: var(--outline);
+  font-size: 13px;
+}
+
+/* Reveal: hidden only while the script is present, and the script reveals everything after a timeout. */
+.js .reveal {
+  opacity: 0;
+  translate: 0 18px;
+  transition: opacity 500ms ease-out var(--delay, 0ms), translate 600ms var(--spring) var(--delay, 0ms);
+}
+
+.js .reveal.is-in {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Stagger with classes: the CSP blocks style attributes. */
+.delay-1 {
+  --delay: 60ms;
+}
+
+.delay-2 {
+  --delay: 120ms;
+}
+
+.delay-3 {
+  --delay: 180ms;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 28px;
+  }
+
+  .credits {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dev-card {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .social {
+    justify-content: flex-start;
+  }
+}
+
+@media (min-width: 900px) {
+  .nav-links {
+    display: flex;
+  }
+
+  .section {
+    padding: 104px 0;
+  }
+
+  .footer-row {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .js .reveal {
+    opacity: 1;
+    translate: none;
+  }
+}
