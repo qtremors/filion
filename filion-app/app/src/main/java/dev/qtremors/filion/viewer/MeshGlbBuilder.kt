@@ -3,10 +3,12 @@ package dev.qtremors.filion.viewer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
 
 internal const val MAX_RENDER_TRIANGLES = 150_000
+private const val MAX_WIREFRAME_TRIANGLES = 45_000
 private const val GLB_MAGIC = 0x46546C67 // "glTF"
 private const val GLB_VERSION = 2
 private const val GLB_CHUNK_JSON = 0x4E4F534A // "JSON"
@@ -19,6 +21,27 @@ enum class ModelFormat(val badge: String, val defaultMimeType: String) {
     OBJ("OBJ", "model/obj"),
     PLY("PLY", "application/octet-stream"),
     THREE_MF("3MF", "model/3mf")
+}
+
+enum class MeshRenderMode {
+    Solid,
+    Wireframe,
+    SolidWire
+}
+
+enum class StudioLightPreset(
+    val mainR: Float,
+    val mainG: Float,
+    val mainB: Float,
+    val fillR: Float,
+    val fillG: Float,
+    val fillB: Float,
+    val fillRatio: Float
+) {
+    Neutral(1.00f, 1.00f, 1.00f, 0.94f, 0.96f, 1.00f, 0.30f),
+    Warm(1.00f, 0.91f, 0.78f, 0.84f, 0.88f, 1.00f, 0.28f),
+    Cool(0.84f, 0.92f, 1.00f, 0.96f, 0.92f, 0.88f, 0.30f),
+    Dramatic(1.00f, 0.98f, 0.94f, 0.62f, 0.70f, 0.86f, 0.10f)
 }
 
 enum class MeshMaterialPreset(
@@ -37,7 +60,8 @@ enum class MeshMaterialPreset(
 }
 
 /**
- * Parsed, auto-centered, unit-normalized triangle mesh ready for glTF 2.0 GLB packaging.
+ * Parsed, auto-centered, unit-normalized triangle mesh ready for glTF 2.0 GLB packaging,
+ * alongside raw source bounding-box dimensions, surface area, and signed mesh volume.
  */
 data class ParsedMesh(
     val positions: FloatArray,
@@ -47,7 +71,12 @@ data class ParsedMesh(
     val sourceTriangleCount: Int = triangleCount,
     val minBounds: FloatArray = floatArrayOf(-0.5f, -0.5f, -0.5f),
     val maxBounds: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
-    val formatBadge: String = "STL"
+    val formatBadge: String = "STL",
+    val rawSizeX: Float = 0f,
+    val rawSizeY: Float = 0f,
+    val rawSizeZ: Float = 0f,
+    val surfaceAreaSqUnits: Float = 0f,
+    val volumeCubicUnits: Float = 0f
 ) {
     val hasVertexColors: Boolean get() = colors != null && colors.size >= triangleCount * 9
 }
@@ -199,10 +228,44 @@ internal fun normalizeMesh(raw: ParsedMesh, targetUnits: Float = 1.0f): ParsedMe
         i += 3
     }
 
+    val rawSizeX = (maxX - minX).coerceAtLeast(0f)
+    val rawSizeY = (maxY - minY).coerceAtLeast(0f)
+    val rawSizeZ = (maxZ - minZ).coerceAtLeast(0f)
     val cx = (minX + maxX) * 0.5f
     val cy = (minY + maxY) * 0.5f
     val cz = (minZ + maxZ) * 0.5f
-    val maxExtent = maxOf(maxX - minX, maxY - minY, maxZ - minZ).coerceAtLeast(1e-6f)
+
+    // Compute raw surface area and signed tetrahedral volume relative to bounding-box center
+    var totalArea = 0.0
+    var signedVolume6 = 0.0
+    var t = 0
+    while (t + 8 < pos.size) {
+        val x0 = (pos[t] - cx).toDouble()
+        val y0 = (pos[t + 1] - cy).toDouble()
+        val z0 = (pos[t + 2] - cz).toDouble()
+        val x1 = (pos[t + 3] - cx).toDouble()
+        val y1 = (pos[t + 4] - cy).toDouble()
+        val z1 = (pos[t + 5] - cz).toDouble()
+        val x2 = (pos[t + 6] - cx).toDouble()
+        val y2 = (pos[t + 7] - cy).toDouble()
+        val z2 = (pos[t + 8] - cz).toDouble()
+
+        val ex1 = x1 - x0; val ey1 = y1 - y0; val ez1 = z1 - z0
+        val ex2 = x2 - x0; val ey2 = y2 - y0; val ez2 = z2 - z0
+        val crX = ey1 * ez2 - ez1 * ey2
+        val crY = ez1 * ex2 - ex1 * ez2
+        val crZ = ex1 * ey2 - ey1 * ex2
+        totalArea += 0.5 * sqrt(crX * crX + crY * crY + crZ * crZ)
+
+        val v12X = y1 * z2 - z1 * y2
+        val v12Y = z1 * x2 - x1 * z2
+        val v12Z = x1 * y2 - y1 * x2
+        signedVolume6 += x0 * v12X + y0 * v12Y + z0 * v12Z
+        t += 9
+    }
+    val volume = abs(signedVolume6 / 6.0).toFloat()
+
+    val maxExtent = maxOf(rawSizeX, rawSizeY, rawSizeZ).coerceAtLeast(1e-6f)
     val scale = targetUnits / maxExtent
 
     var normMinX = Float.POSITIVE_INFINITY
@@ -231,19 +294,31 @@ internal fun normalizeMesh(raw: ParsedMesh, targetUnits: Float = 1.0f): ParsedMe
 
     return raw.copy(
         minBounds = floatArrayOf(normMinX, normMinY, normMinZ),
-        maxBounds = floatArrayOf(normMaxX, normMaxY, normMaxZ)
+        maxBounds = floatArrayOf(normMaxX, normMaxY, normMaxZ),
+        rawSizeX = rawSizeX,
+        rawSizeY = rawSizeY,
+        rawSizeZ = rawSizeZ,
+        surfaceAreaSqUnits = totalArea.toFloat(),
+        volumeCubicUnits = volume
     )
 }
 
 /**
  * Packages any [ParsedMesh] into a valid glTF 2.0 binary (.glb) direct [ByteBuffer] so Filament's
- * native version-matched gltfio Ubershader renders it with double-sided PBR lighting and optional
- * per-vertex RGB COLOR_0 attributes.
+ * native version-matched gltfio Ubershader renders Solid, Wireframe, or Solid+Wireframe modes
+ * with double-sided PBR lighting and optional per-vertex RGB COLOR_0 attributes.
  */
 fun buildGlbBufferFromMesh(
     mesh: ParsedMesh,
-    material: MeshMaterialPreset = MeshMaterialPreset.Slate
-): ByteBuffer {
+    material: MeshMaterialPreset = MeshMaterialPreset.Slate,
+    renderMode: MeshRenderMode = MeshRenderMode.Solid
+): ByteBuffer = when (renderMode) {
+    MeshRenderMode.Solid -> buildSolidGlbBuffer(mesh, material)
+    MeshRenderMode.Wireframe -> buildWireframeGlbBuffer(mesh, material)
+    MeshRenderMode.SolidWire -> buildSolidWithWireGlbBuffer(mesh, material)
+}
+
+private fun buildSolidGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset): ByteBuffer {
     val vertexCount = mesh.triangleCount * 3
     val hasColors = mesh.hasVertexColors
     val posBytes = vertexCount * 3 * 4
@@ -290,6 +365,209 @@ fun buildGlbBufferFromMesh(
         )
     }
 
+    return packGlbChunks(json, binLength) { floatSlice ->
+        floatSlice.put(mesh.positions, 0, vertexCount * 3)
+        floatSlice.put(mesh.normals, 0, vertexCount * 3)
+        if (hasColors && mesh.colors != null) {
+            floatSlice.put(mesh.colors, 0, vertexCount * 3)
+        }
+    }
+}
+
+private fun extractWireEdgePositions(mesh: ParsedMesh, inflateScale: Float = 1.0f): FloatArray {
+    val triCount = mesh.triangleCount
+    val stride = if (triCount > MAX_WIREFRAME_TRIANGLES) {
+        (triCount + MAX_WIREFRAME_TRIANGLES - 1) / MAX_WIREFRAME_TRIANGLES
+    } else 1
+    val keptTris = (triCount + stride - 1) / stride
+    // 3 edges per triangle * 2 vertices per edge * 3 floats = 18 floats per triangle
+    val lines = FloatArray(keptTris * 18)
+    val pos = mesh.positions
+    var dst = 0
+    var t = 0
+    while (t < triCount && dst + 18 <= lines.size) {
+        val b = t * 9
+        val x0 = pos[b] * inflateScale; val y0 = pos[b + 1] * inflateScale; val z0 = pos[b + 2] * inflateScale
+        val x1 = pos[b + 3] * inflateScale; val y1 = pos[b + 4] * inflateScale; val z1 = pos[b + 5] * inflateScale
+        val x2 = pos[b + 6] * inflateScale; val y2 = pos[b + 7] * inflateScale; val z2 = pos[b + 8] * inflateScale
+        // Edge 0-1
+        lines[dst++] = x0; lines[dst++] = y0; lines[dst++] = z0
+        lines[dst++] = x1; lines[dst++] = y1; lines[dst++] = z1
+        // Edge 1-2
+        lines[dst++] = x1; lines[dst++] = y1; lines[dst++] = z1
+        lines[dst++] = x2; lines[dst++] = y2; lines[dst++] = z2
+        // Edge 2-0
+        lines[dst++] = x2; lines[dst++] = y2; lines[dst++] = z2
+        lines[dst++] = x0; lines[dst++] = y0; lines[dst++] = z0
+        t += stride
+    }
+    return if (dst == lines.size) lines else lines.copyOf(dst)
+}
+
+private fun buildWireframeGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset): ByteBuffer {
+    val linePos = extractWireEdgePositions(mesh, inflateScale = 1.0f)
+    val lineVertCount = linePos.size / 3
+    val posBytes = linePos.size * 4
+    val minB = mesh.minBounds
+    val maxB = mesh.maxBounds
+
+    val json = String.format(
+        Locale.US,
+        """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[%.3f,%.3f,%.3f,1.0],"metallicFactor":0.0,"roughnessFactor":1.0},"emissiveFactor":[%.3f,%.3f,%.3f]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"mode":1,"material":0}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]}]}""",
+        material.r, material.g, material.b,
+        material.r * 0.65f, material.g * 0.65f, material.b * 0.65f,
+        posBytes,
+        posBytes,
+        lineVertCount,
+        minB[0], minB[1], minB[2],
+        maxB[0], maxB[1], maxB[2]
+    )
+
+    return packGlbChunks(json, posBytes) { floatSlice ->
+        floatSlice.put(linePos)
+    }
+}
+
+private fun buildSolidWithWireGlbBuffer(mesh: ParsedMesh, material: MeshMaterialPreset): ByteBuffer {
+    val vertexCount = mesh.triangleCount * 3
+    val hasColors = mesh.hasVertexColors
+    val linePos = extractWireEdgePositions(mesh, inflateScale = 1.002f)
+    val lineVertCount = linePos.size / 3
+
+    val posBytes = vertexCount * 3 * 4
+    val normBytes = vertexCount * 3 * 4
+    val colorBytes = if (hasColors) vertexCount * 3 * 4 else 0
+    val wireBytes = linePos.size * 4
+    val binLength = posBytes + normBytes + colorBytes + wireBytes
+
+    val minB = mesh.minBounds
+    val maxB = mesh.maxBounds
+    val baseR = if (hasColors) 1.0f else material.r
+    val baseG = if (hasColors) 1.0f else material.g
+    val baseB = if (hasColors) 1.0f else material.b
+    val metallic = if (hasColors) 0.06f else material.metallic
+    val roughness = if (hasColors) 0.58f else material.roughness
+
+    val wireOffset = posBytes + normBytes + colorBytes
+    val wireMinX = minB[0] * 1.002f; val wireMinY = minB[1] * 1.002f; val wireMinZ = minB[2] * 1.002f
+    val wireMaxX = maxB[0] * 1.002f; val wireMaxY = maxB[1] * 1.002f; val wireMaxZ = maxB[2] * 1.002f
+
+    val json = if (hasColors) {
+        String.format(
+            Locale.US,
+            """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[%.3f,%.3f,%.3f,1.0],"metallicFactor":%.3f,"roughnessFactor":%.3f},"doubleSided":true},{"pbrMetallicRoughness":{"baseColorFactor":[0.12,0.14,0.18,1.0],"metallicFactor":0.0,"roughnessFactor":1.0},"emissiveFactor":[0.08,0.10,0.14]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"COLOR_0":2},"material":0},{"attributes":{"POSITION":3},"mode":1,"material":1}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]},{"bufferView":1,"componentType":5126,"count":%d,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":%d,"type":"VEC3"},{"bufferView":3,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]}]}""",
+            baseR, baseG, baseB, metallic, roughness,
+            binLength,
+            posBytes,
+            posBytes, normBytes,
+            posBytes + normBytes, colorBytes,
+            wireOffset, wireBytes,
+            vertexCount, minB[0], minB[1], minB[2], maxB[0], maxB[1], maxB[2],
+            vertexCount,
+            vertexCount,
+            lineVertCount, wireMinX, wireMinY, wireMinZ, wireMaxX, wireMaxY, wireMaxZ
+        )
+    } else {
+        String.format(
+            Locale.US,
+            """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[%.3f,%.3f,%.3f,1.0],"metallicFactor":%.3f,"roughnessFactor":%.3f},"doubleSided":true},{"pbrMetallicRoughness":{"baseColorFactor":[0.12,0.14,0.18,1.0],"metallicFactor":0.0,"roughnessFactor":1.0},"emissiveFactor":[0.08,0.10,0.14]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"material":0},{"attributes":{"POSITION":2},"mode":1,"material":1}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]},{"bufferView":1,"componentType":5126,"count":%d,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":%d,"type":"VEC3","min":[%.6f,%.6f,%.6f],"max":[%.6f,%.6f,%.6f]}]}""",
+            baseR, baseG, baseB, metallic, roughness,
+            binLength,
+            posBytes,
+            posBytes, normBytes,
+            wireOffset, wireBytes,
+            vertexCount, minB[0], minB[1], minB[2], maxB[0], maxB[1], maxB[2],
+            vertexCount,
+            lineVertCount, wireMinX, wireMinY, wireMinZ, wireMaxX, wireMaxY, wireMaxZ
+        )
+    }
+
+    return packGlbChunks(json, binLength) { floatSlice ->
+        floatSlice.put(mesh.positions, 0, vertexCount * 3)
+        floatSlice.put(mesh.normals, 0, vertexCount * 3)
+        if (hasColors && mesh.colors != null) {
+            floatSlice.put(mesh.colors, 0, vertexCount * 3)
+        }
+        floatSlice.put(linePos)
+    }
+}
+
+/**
+ * Generates a lightweight glTF 2.0 `LINES` reference ground grid with red X and blue Z center axes.
+ */
+fun buildGroundGridGlbBuffer(
+    extent: Float = 1.2f,
+    divisions: Int = 12,
+    yOffset: Float = -0.52f,
+    isDarkBackdrop: Boolean = true
+): ByteBuffer {
+    val half = extent
+    val step = (extent * 2f) / divisions.coerceAtLeast(2)
+    val positions = FloatList((divisions + 1) * 12)
+    val colors = FloatList((divisions + 1) * 12)
+
+    val gridTint = if (isDarkBackdrop) 0.34f else 0.56f
+    val halfDiv = divisions / 2
+
+    for (i in 0..divisions) {
+        val coord = -half + i * step
+        val isCenter = i == halfDiv
+
+        // Line parallel to X (constant Z = coord)
+        positions.add3(-half, yOffset, coord)
+        positions.add3(half, yOffset, coord)
+        if (isCenter) {
+            // X-axis highlight (coral red)
+            colors.add3(0.85f, 0.24f, 0.24f)
+            colors.add3(0.85f, 0.24f, 0.24f)
+        } else {
+            colors.add3(gridTint, gridTint, gridTint)
+            colors.add3(gridTint, gridTint, gridTint)
+        }
+
+        // Line parallel to Z (constant X = coord)
+        positions.add3(coord, yOffset, -half)
+        positions.add3(coord, yOffset, half)
+        if (isCenter) {
+            // Z-axis highlight (cobalt blue)
+            colors.add3(0.24f, 0.52f, 0.92f)
+            colors.add3(0.24f, 0.52f, 0.92f)
+        } else {
+            colors.add3(gridTint, gridTint, gridTint)
+            colors.add3(gridTint, gridTint, gridTint)
+        }
+    }
+
+    val posArr = positions.toFloatArray()
+    val colArr = colors.toFloatArray()
+    val vertCount = posArr.size / 3
+    val posBytes = posArr.size * 4
+    val colBytes = colArr.size * 4
+    val binLength = posBytes + colBytes
+
+    val json = String.format(
+        Locale.US,
+        """{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1.0,1.0,1.0,1.0],"metallicFactor":0.0,"roughnessFactor":1.0},"emissiveFactor":[0.35,0.35,0.35]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"COLOR_0":1},"mode":1,"material":0}]}],"buffers":[{"byteLength":%d}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":%d,"target":34962},{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":34962}],"accessors":[{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3","min":[%.4f,%.4f,%.4f],"max":[%.4f,%.4f,%.4f]},{"bufferView":1,"componentType":5126,"count":%d,"type":"VEC3"}]}""",
+        binLength,
+        posBytes,
+        posBytes, colBytes,
+        vertCount,
+        -half, yOffset, -half,
+        half, yOffset, half,
+        vertCount
+    )
+
+    return packGlbChunks(json, binLength) { floatSlice ->
+        floatSlice.put(posArr)
+        floatSlice.put(colArr)
+    }
+}
+
+private inline fun packGlbChunks(
+    json: String,
+    binLength: Int,
+    writeFloats: (java.nio.FloatBuffer) -> Unit
+): ByteBuffer {
     val jsonBytes = json.toByteArray(Charsets.UTF_8)
     val jsonPaddedLen = (jsonBytes.size + 3) and 3.inv()
     val totalLength = 12 + 8 + jsonPaddedLen + 8 + binLength
@@ -309,11 +587,7 @@ fun buildGlbBufferFromMesh(
     glb.putInt(binLength)
     glb.putInt(GLB_CHUNK_BIN)
     val floatSlice = glb.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-    floatSlice.put(mesh.positions, 0, vertexCount * 3)
-    floatSlice.put(mesh.normals, 0, vertexCount * 3)
-    if (hasColors && mesh.colors != null) {
-        floatSlice.put(mesh.colors, 0, vertexCount * 3)
-    }
+    writeFloats(floatSlice)
     glb.position(0)
     glb.limit(totalLength)
     return glb
@@ -339,14 +613,12 @@ internal class VertexGridClusterer(
     private val invScaleY: Float
     private val invScaleZ: Float
 
-    // Cell hash table: maps packed 3D cell key (non-negative) -> compact vertex index
     private var cellCapacity = 16_384
     private var cellMask = cellCapacity - 1
     private var cellKeys = IntArray(cellCapacity) { -1 }
     private var cellValues = IntArray(cellCapacity)
     private var cellCount = 0
 
-    // Per-cluster vertex accumulators
     private var vertCap = 16_384
     private var sumX = FloatArray(vertCap)
     private var sumY = FloatArray(vertCap)
@@ -356,13 +628,11 @@ internal class VertexGridClusterer(
     private var normY = FloatArray(vertCap)
     private var normZ = FloatArray(vertCap)
 
-    // Deduplicated cell-triangle hash set (stores packed sorted 21-bit vertex indices)
     private var triSetCap = 32_768
     private var triSetMask = triSetCap - 1
     private var triSetKeys = LongArray(triSetCap) { -1L }
     private var triSetSize = 0
 
-    // Output indexed triangles (3 vertex indices per triangle)
     private var triCap = 16_384
     private var triIndices = IntArray(triCap * 3)
     var keptTriangles: Int = 0
@@ -517,7 +787,6 @@ internal class VertexGridClusterer(
     }
 
     fun buildMesh(sourceTriangleCount: Int, formatBadge: String): ParsedMesh {
-        // Compute representative averaged coordinates per cell
         val avgX = FloatArray(cellCount)
         val avgY = FloatArray(cellCount)
         val avgZ = FloatArray(cellCount)
@@ -528,7 +797,6 @@ internal class VertexGridClusterer(
             avgZ[i] = sumZ[i] * inv
         }
 
-        // Accumulate area-weighted smooth normals per cell vertex
         for (t in 0 until keptTriangles) {
             val b = t * 3
             val i0 = triIndices[b]

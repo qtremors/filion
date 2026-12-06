@@ -1,9 +1,8 @@
 package dev.qtremors.filion.settings
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
@@ -109,6 +109,11 @@ fun ThemeModeCard(
         label = "cardScale"
     )
 
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isSelected) 28.dp else 16.dp,
+        animationSpec = FilionMotion.spatialSpring(),
+        label = "themeCardCorner"
+    )
     val colorSpec = FilionMotion.rememberTween<androidx.compose.ui.graphics.Color>(180)
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -143,7 +148,7 @@ fun ThemeModeCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
-            shape = if (isSelected) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(cornerRadius),
             color = containerColor,
             contentColor = contentColor,
             border = if (!isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant) else null,

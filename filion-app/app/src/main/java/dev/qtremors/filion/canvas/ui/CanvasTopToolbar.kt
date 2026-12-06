@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 import dev.qtremors.filion.settings.CanvasHapticsLevel
 import dev.qtremors.filion.theme.FilionMotion
+import dev.qtremors.filion.theme.LocalHapticsEnabled
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -73,6 +75,8 @@ fun CanvasTopToolbar(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val effectiveHaptics = if (LocalHapticsEnabled.current) hapticsLevel else CanvasHapticsLevel.OFF
+    val chromeBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     val floatSpring = FilionMotion.rememberSpring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMedium
@@ -128,8 +132,9 @@ fun CanvasTopToolbar(
         ) {
             // Left Pill: Back button + animated Undo / Redo buttons
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = chromeBorder,
                 tonalElevation = 6.dp
             ) {
                 Row(
@@ -141,7 +146,7 @@ fun CanvasTopToolbar(
                 ) {
                     IconButton(
                         onClick = {
-                            CanvasHaptics.performTap(haptic, hapticsLevel)
+                            CanvasHaptics.performTap(haptic, effectiveHaptics)
                             onNavigateBack()
                         },
                         shapes = IconButtonDefaults.shapes(),
@@ -161,7 +166,7 @@ fun CanvasTopToolbar(
                     ) {
                         IconButton(
                             onClick = {
-                                CanvasHaptics.performTap(haptic, hapticsLevel)
+                                CanvasHaptics.performTap(haptic, effectiveHaptics)
                                 onUndo()
                             },
                             shapes = IconButtonDefaults.shapes(),
@@ -187,7 +192,7 @@ fun CanvasTopToolbar(
                     ) {
                         IconButton(
                             onClick = {
-                                CanvasHaptics.performTap(haptic, hapticsLevel)
+                                CanvasHaptics.performTap(haptic, effectiveHaptics)
                                 onRedo()
                             },
                             shapes = IconButtonDefaults.shapes(),
@@ -212,8 +217,9 @@ fun CanvasTopToolbar(
 
             // Right Pill: Invert Tones, Expandable Menu, Export
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = chromeBorder,
                 tonalElevation = 6.dp
             ) {
                 Row(
@@ -225,7 +231,7 @@ fun CanvasTopToolbar(
                 ) {
                     IconButton(
                         onClick = {
-                            CanvasHaptics.performTap(haptic, hapticsLevel)
+                            CanvasHaptics.performTap(haptic, effectiveHaptics)
                             onInvertTones()
                         },
                         shapes = IconButtonDefaults.shapes(),
@@ -246,7 +252,7 @@ fun CanvasTopToolbar(
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             IconButton(
                                 onClick = {
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                                     onToggleBackgroundPanel()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
@@ -261,7 +267,7 @@ fun CanvasTopToolbar(
 
                             IconButton(
                                 onClick = {
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                                     onExportProject()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
@@ -276,7 +282,7 @@ fun CanvasTopToolbar(
 
                             IconButton(
                                 onClick = {
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                                     onImportProject()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
@@ -291,7 +297,7 @@ fun CanvasTopToolbar(
 
                             IconButton(
                                 onClick = {
-                                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                                     onToggleSettingsPanel()
                                 },
                                 shapes = IconButtonDefaults.shapes(),
@@ -307,7 +313,7 @@ fun CanvasTopToolbar(
                             IconButton(
                                 onClick = {
                                     if (canClear) {
-                                        CanvasHaptics.performTap(haptic, hapticsLevel)
+                                        CanvasHaptics.performTap(haptic, effectiveHaptics)
                                         onClear()
                                     }
                                 },
@@ -330,7 +336,7 @@ fun CanvasTopToolbar(
 
                     IconButton(
                         onClick = {
-                            CanvasHaptics.performTap(haptic, hapticsLevel)
+                            CanvasHaptics.performTap(haptic, effectiveHaptics)
                             onExport()
                         },
                         shapes = IconButtonDefaults.shapes(),
@@ -345,7 +351,7 @@ fun CanvasTopToolbar(
 
                     IconButton(
                         onClick = {
-                            CanvasHaptics.performTap(haptic, hapticsLevel)
+                            CanvasHaptics.performTap(haptic, effectiveHaptics)
                             onToggleMenu()
                         },
                         shapes = IconButtonDefaults.shapes(),

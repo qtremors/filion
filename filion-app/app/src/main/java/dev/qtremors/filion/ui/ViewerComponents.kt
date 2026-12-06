@@ -29,10 +29,12 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -74,6 +76,8 @@ import dev.qtremors.filion.viewer.ModelAssetStats
 import dev.qtremors.filion.viewer.ModelFormat
 import dev.qtremors.filion.viewer.ModelThumbnail
 import dev.qtremors.filion.viewer.detectModelFormat
+import dev.qtremors.filion.viewer.formatMeshDimensions
+import dev.qtremors.filion.viewer.formatPrintEstimate
 import kotlinx.coroutines.launch
 
 @Composable
@@ -273,10 +277,14 @@ fun ModelDetailsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 val stats = assetStats
                 val hasGeometry = stats != null && (stats.meshCount > 0 || (stats.triangleCount ?: 0) > 0)
+                val hasDims = stats != null && stats.hasDimensions
+                val hasPrintVol = stats != null && stats.hasPrintVolume
                 val hasAnimations = stats != null && stats.animationNames.isNotEmpty()
                 val metaCount = (if (sizeBytes > 0L) 1 else 0) +
                     1 + // format
                     (if (hasGeometry) 1 else 0) +
+                    (if (hasDims) 1 else 0) +
+                    (if (hasPrintVol) 1 else 0) +
                     (if (hasAnimations) 1 else 0) +
                     1 // location
                 var metaIdx = 0
@@ -326,6 +334,45 @@ fun ModelDetailsSheet(
                         },
                         headlineContent = { Text(stringResource(R.string.model_detail_geometry)) },
                         supportingContent = { Text(geoSummary) }
+                    )
+                }
+
+                if (stats != null && stats.hasDimensions) {
+                    FilionStaticSegmentedItem(
+                        index = metaIdx++,
+                        count = metaCount,
+                        leadingContent = {
+                            IconBadge(icon = Icons.Default.Straighten, key = "dimensions")
+                        },
+                        headlineContent = { Text(stringResource(R.string.model_detail_dimensions)) },
+                        supportingContent = {
+                            Text(
+                                formatMeshDimensions(
+                                    stats.rawWidth ?: 0f,
+                                    stats.rawHeight ?: 0f,
+                                    stats.rawDepth ?: 0f
+                                )
+                            )
+                        }
+                    )
+                }
+
+                if (stats != null && stats.hasPrintVolume) {
+                    FilionStaticSegmentedItem(
+                        index = metaIdx++,
+                        count = metaCount,
+                        leadingContent = {
+                            IconBadge(icon = Icons.Default.Scale, key = "print_estimate")
+                        },
+                        headlineContent = { Text(stringResource(R.string.model_detail_print_estimate)) },
+                        supportingContent = {
+                            Text(
+                                formatPrintEstimate(
+                                    stats.volumeCubicUnits ?: 0f,
+                                    stats.surfaceAreaSqUnits
+                                )
+                            )
+                        }
                     )
                 }
 

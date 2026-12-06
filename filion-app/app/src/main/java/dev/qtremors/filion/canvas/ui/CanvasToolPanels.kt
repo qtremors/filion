@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,8 +71,8 @@ import dev.qtremors.filion.canvas.model.CanvasTextItem
 import dev.qtremors.filion.canvas.model.PenStyle
 import dev.qtremors.filion.theme.FieldShape
 import dev.qtremors.filion.ui.ExpressiveSwitch
+import dev.qtremors.filion.ui.FilionSlider
 
-@Suppress("DEPRECATION")
 @Composable
 private fun CanvasSlider(
     value: Float,
@@ -80,8 +80,8 @@ private fun CanvasSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier
 ) {
-    Slider(
-        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+    FilionSlider(
+        value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
         modifier = modifier
@@ -549,6 +549,15 @@ fun CanvasTextInputDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.TextFields,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
         title = {
             Text(
                 if (initialText.isBlank()) {

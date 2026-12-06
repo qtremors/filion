@@ -36,7 +36,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
 import dev.qtremors.filion.canvas.model.CanvasBackgroundMode
 import dev.qtremors.filion.canvas.model.CanvasUnderlayImage
+import dev.qtremors.filion.ui.FilionSlider
 import dev.qtremors.filion.ui.rememberFilionHaptics
 
 data class BgColorOption(
@@ -271,8 +271,7 @@ fun CanvasBackgroundPanel(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        @Suppress("DEPRECATION")
-                        Slider(
+                        FilionSlider(
                             value = underlayImage.alpha.coerceIn(0.1f, 1f),
                             onValueChange = onUnderlayAlphaChange,
                             valueRange = 0.1f..1f,

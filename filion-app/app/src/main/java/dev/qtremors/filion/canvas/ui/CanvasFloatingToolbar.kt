@@ -29,8 +29,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +48,7 @@ import dev.qtremors.filion.canvas.model.CanvasTool
 import dev.qtremors.filion.canvas.state.CanvasPanelType
 import dev.qtremors.filion.settings.CanvasHapticsLevel
 import dev.qtremors.filion.theme.FilionMotion
+import dev.qtremors.filion.theme.LocalHapticsEnabled
 import dev.qtremors.filion.theme.bounceClickable
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -64,6 +65,7 @@ fun CanvasFloatingToolbar(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val effectiveHaptics = if (LocalHapticsEnabled.current) hapticsLevel else CanvasHapticsLevel.OFF
     val morphSpring = FilionMotion.rememberSpring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMediumLow
@@ -79,7 +81,7 @@ fun CanvasFloatingToolbar(
         floatingActionButton = {
             FilledTonalIconButton(
                 onClick = {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                     onToggleExpand()
                 },
                 shapes = IconButtonDefaults.shapes(),
@@ -113,7 +115,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_hand),
             isSelected = currentTool == CanvasTool.HAND,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 onSelectTool(CanvasTool.HAND)
             }
         )
@@ -123,7 +125,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_pen),
             isSelected = currentTool == CanvasTool.PEN,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 if (currentTool == CanvasTool.PEN) {
                     onOpenPanel(CanvasPanelType.WIDTH)
                 } else {
@@ -137,7 +139,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_highlighter),
             isSelected = currentTool == CanvasTool.HIGHLIGHTER,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 if (currentTool == CanvasTool.HIGHLIGHTER) {
                     onOpenPanel(CanvasPanelType.WIDTH)
                 } else {
@@ -151,7 +153,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_eraser),
             isSelected = currentTool == CanvasTool.ERASER,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 if (currentTool == CanvasTool.ERASER) {
                     onOpenPanel(CanvasPanelType.ERASER)
                 } else {
@@ -165,7 +167,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_arrow),
             isSelected = currentTool == CanvasTool.ARROW,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 if (currentTool == CanvasTool.ARROW) {
                     onOpenPanel(CanvasPanelType.ARROW)
                 } else {
@@ -179,7 +181,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_shape),
             isSelected = currentTool == CanvasTool.SHAPE,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 if (currentTool == CanvasTool.SHAPE) {
                     onOpenPanel(CanvasPanelType.SHAPE)
                 } else {
@@ -193,7 +195,7 @@ fun CanvasFloatingToolbar(
             description = stringResource(R.string.canvas_tool_text),
             isSelected = currentTool == CanvasTool.TEXT,
             onClick = {
-                CanvasHaptics.performTap(haptic, hapticsLevel)
+                CanvasHaptics.performTap(haptic, effectiveHaptics)
                 onSelectTool(CanvasTool.TEXT)
             }
         )
@@ -204,7 +206,7 @@ fun CanvasFloatingToolbar(
                 .size(44.dp)
                 .clip(CircleShape)
                 .bounceClickable {
-                    CanvasHaptics.performTap(haptic, hapticsLevel)
+                    CanvasHaptics.performTap(haptic, effectiveHaptics)
                     onOpenPanel(CanvasPanelType.COLOR)
                 }
                 .padding(6.dp),
@@ -252,12 +254,15 @@ private fun ToolButton(
         label = "tool_scale"
     )
 
-    IconButton(
-        onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    IconToggleButton(
+        checked = isSelected,
+        onCheckedChange = { onClick() },
+        shapes = IconButtonDefaults.toggleableShapes(),
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ),
         modifier = Modifier
             .size(42.dp)

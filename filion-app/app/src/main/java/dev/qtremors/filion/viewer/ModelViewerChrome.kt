@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,9 +34,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
@@ -52,15 +58,17 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -81,8 +89,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.qtremors.filion.R
+import dev.qtremors.filion.settings.CameraBookmark
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ExpressiveSwitch
+import dev.qtremors.filion.ui.FilionSlider
 import dev.qtremors.filion.ui.ViewerSplitButtonGroup
 import dev.qtremors.filion.ui.ViewerToolbarAction
 import dev.qtremors.filion.ui.rememberFilionHaptics
@@ -276,12 +286,20 @@ internal fun ModelViewerBottomOverlay(
     visible: Boolean,
     state: ModelViewerState,
     animationNames: List<String> = emptyList(),
+    bookmarks: List<CameraBookmark> = emptyList(),
+    supportsMeshModes: Boolean = false,
     supportsMeshMaterial: Boolean = false,
+    hasDimensions: Boolean = false,
     onStateChange: (ModelViewerState) -> Unit,
     onSelectCameraPreset: (CameraAnglePreset) -> Unit = {},
+    onSaveBookmark: () -> Unit = {},
+    onApplyBookmark: (CameraBookmark) -> Unit = {},
+    onDeleteBookmark: (CameraBookmark) -> Unit = {},
+    onStartShowcase: () -> Unit = {},
     onResetView: () -> Unit,
     onSaveSnapshot: (() -> Unit)? = null,
     onSketchView: (() -> Unit)? = null,
+    onExportGlb: (() -> Unit)? = null,
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onOpenCanvas: () -> Unit = {},
@@ -310,9 +328,16 @@ internal fun ModelViewerBottomOverlay(
                 ModelViewerControlDrawer(
                     state = state,
                     animationNames = animationNames,
+                    bookmarks = bookmarks,
+                    supportsMeshModes = supportsMeshModes,
                     supportsMeshMaterial = supportsMeshMaterial,
+                    hasDimensions = hasDimensions,
                     onStateChange = onStateChange,
                     onSelectCameraPreset = onSelectCameraPreset,
+                    onSaveBookmark = onSaveBookmark,
+                    onApplyBookmark = onApplyBookmark,
+                    onDeleteBookmark = onDeleteBookmark,
+                    onStartShowcase = onStartShowcase,
                     onResetView = onResetView
                 )
             }
@@ -329,6 +354,7 @@ internal fun ModelViewerBottomOverlay(
                     onResetView = onResetView,
                     onSaveSnapshot = onSaveSnapshot,
                     onSketchView = onSketchView,
+                    onExportGlb = onExportGlb,
                     onOpenCanvas = onOpenCanvas,
                     onInfo = {
                         onStateChange(state.copy(activeControl = ModelViewerControl.None, infoVisible = true))
@@ -414,6 +440,7 @@ private fun ModelViewerOverflowMenu(
     onResetView: () -> Unit,
     onSaveSnapshot: (() -> Unit)?,
     onSketchView: (() -> Unit)?,
+    onExportGlb: (() -> Unit)?,
     onOpenCanvas: () -> Unit,
     onInfo: () -> Unit,
     onOpenWith: () -> Unit,
@@ -484,16 +511,28 @@ private fun ModelViewerOverflowMenu(
                     }
                 )
             }
-            val shareEntries = listOf(
-                ViewerMenuEntry(R.string.image_gallery_open_with, Icons.AutoMirrored.Filled.OpenInNew) {
-                    menuVisible = false
-                    onOpenWith()
-                },
-                ViewerMenuEntry(R.string.share, Icons.Default.Share) {
-                    menuVisible = false
-                    onShare()
+            val shareEntries = buildList {
+                if (onExportGlb != null) {
+                    add(
+                        ViewerMenuEntry(R.string.model_viewer_export_glb, Icons.Default.FileDownload) {
+                            menuVisible = false
+                            onExportGlb()
+                        }
+                    )
                 }
-            )
+                add(
+                    ViewerMenuEntry(R.string.image_gallery_open_with, Icons.AutoMirrored.Filled.OpenInNew) {
+                        menuVisible = false
+                        onOpenWith()
+                    }
+                )
+                add(
+                    ViewerMenuEntry(R.string.share, Icons.Default.Share) {
+                        menuVisible = false
+                        onShare()
+                    }
+                )
+            }
 
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(0, 2),
@@ -530,15 +569,14 @@ private fun ModelViewerOverflowMenu(
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 private fun ViewerSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>
 ) {
-    Slider(
-        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+    FilionSlider(
+        value = value,
         onValueChange = onValueChange,
         valueRange = valueRange
     )
@@ -548,9 +586,16 @@ private fun ViewerSlider(
 internal fun ModelViewerControlDrawer(
     state: ModelViewerState,
     animationNames: List<String> = emptyList(),
+    bookmarks: List<CameraBookmark> = emptyList(),
+    supportsMeshModes: Boolean = false,
     supportsMeshMaterial: Boolean = false,
+    hasDimensions: Boolean = false,
     onStateChange: (ModelViewerState) -> Unit,
     onSelectCameraPreset: (CameraAnglePreset) -> Unit = {},
+    onSaveBookmark: () -> Unit = {},
+    onApplyBookmark: (CameraBookmark) -> Unit = {},
+    onDeleteBookmark: (CameraBookmark) -> Unit = {},
+    onStartShowcase: () -> Unit = {},
     onResetView: () -> Unit
 ) {
     val haptics = rememberFilionHaptics()
@@ -703,6 +748,23 @@ internal fun ModelViewerControlDrawer(
                             }
                         }
                     }
+
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.tap()
+                            onStartShowcase()
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.model_viewer_showcase_mode))
+                    }
                 }
                 ModelViewerControl.Zoom -> {
                     DrawerHeader(
@@ -763,6 +825,7 @@ internal fun ModelViewerControlDrawer(
                                     haptics.tap()
                                     onSelectCameraPreset(preset)
                                 },
+                                contentPadding = PaddingValues(horizontal = 6.dp),
                                 modifier = Modifier.weight(1f),
                                 shapes = when (index) {
                                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -776,6 +839,73 @@ internal fun ModelViewerControlDrawer(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.model_viewer_saved_views),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                haptics.tap()
+                                onSaveBookmark()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.model_viewer_save_view), maxLines = 1, softWrap = false) },
+                            shape = CircleShape
+                        )
+                        bookmarks.forEach { bookmark ->
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    haptics.tap()
+                                    onApplyBookmark(bookmark)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(bookmark.label, maxLines = 1, softWrap = false) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.model_viewer_delete_view),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                haptics.tap()
+                                                onDeleteBookmark(bookmark)
+                                            }
+                                    )
+                                },
+                                shape = CircleShape,
+                                colors = InputChipDefaults.inputChipColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    leadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            )
                         }
                     }
 
@@ -794,7 +924,7 @@ internal fun ModelViewerControlDrawer(
                 }
                 ModelViewerControl.Brightness -> {
                     DrawerHeader(
-                        title = stringResource(R.string.model_viewer_brightness),
+                        title = stringResource(R.string.model_viewer_lighting),
                         value = stringResource(R.string.model_viewer_brightness_value, (state.lightBrightness * 100).roundToInt())
                     )
                     ViewerSlider(
@@ -830,6 +960,46 @@ internal fun ModelViewerControlDrawer(
                             }
                         }
                     }
+
+                    DrawerHeader(
+                        title = stringResource(R.string.model_viewer_light_angle),
+                        value = stringResource(R.string.model_viewer_light_angle_value, state.lightAzimuthDeg.roundToInt())
+                    )
+                    ViewerSlider(
+                        value = state.lightAzimuthDeg,
+                        onValueChange = { onStateChange(state.copy(lightAzimuthDeg = it)) },
+                        valueRange = 0f..360f
+                    )
+
+                    Text(
+                        text = stringResource(R.string.model_viewer_light_preset),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    val lightPresets = StudioLightPreset.entries
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        lightPresets.forEachIndexed { index, preset ->
+                            ToggleButton(
+                                checked = state.lightPreset == preset,
+                                onCheckedChange = {
+                                    haptics.tap()
+                                    onStateChange(state.copy(lightPreset = preset))
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.weight(1f),
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    lightPresets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                            ) {
+                                Text(preset.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
                 ModelViewerControl.Background -> {
                     DrawerHeader(
@@ -857,6 +1027,98 @@ internal fun ModelViewerControlDrawer(
                                 }
                             ) {
                                 Text(mode.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Switch) {
+                                haptics.tap()
+                                onStateChange(state.copy(showGroundGrid = !state.showGroundGrid))
+                            }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.model_viewer_ground_grid),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.model_viewer_ground_grid_description),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        ExpressiveSwitch(
+                            checked = state.showGroundGrid,
+                            onCheckedChange = null
+                        )
+                    }
+
+                    if (hasDimensions) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Switch) {
+                                    haptics.tap()
+                                    onStateChange(state.copy(showDimensionsHud = !state.showDimensionsHud))
+                                }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.model_viewer_dimensions_hud),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = stringResource(R.string.model_viewer_dimensions_hud_description),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            ExpressiveSwitch(
+                                checked = state.showDimensionsHud,
+                                onCheckedChange = null
+                            )
+                        }
+                    }
+
+                    if (supportsMeshModes) {
+                        DrawerHeader(
+                            title = stringResource(R.string.model_viewer_render_mode),
+                            value = state.renderMode.label()
+                        )
+                        val renderModes = MeshRenderMode.entries
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                        ) {
+                            renderModes.forEachIndexed { index, rMode ->
+                                ToggleButton(
+                                    checked = state.renderMode == rMode,
+                                    onCheckedChange = {
+                                        haptics.tap()
+                                        onStateChange(state.copy(renderMode = rMode))
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shapes = when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        renderModes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    }
+                                ) {
+                                    Text(rMode.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -978,6 +1240,23 @@ private fun MeshMaterialPreset.label(): String =
         MeshMaterialPreset.Bronze -> stringResource(R.string.model_viewer_material_bronze)
         MeshMaterialPreset.Mint -> stringResource(R.string.model_viewer_material_mint)
         MeshMaterialPreset.Chalk -> stringResource(R.string.model_viewer_material_chalk)
+    }
+
+@Composable
+private fun StudioLightPreset.label(): String =
+    when (this) {
+        StudioLightPreset.Neutral -> stringResource(R.string.model_viewer_light_neutral)
+        StudioLightPreset.Warm -> stringResource(R.string.model_viewer_light_warm)
+        StudioLightPreset.Cool -> stringResource(R.string.model_viewer_light_cool)
+        StudioLightPreset.Dramatic -> stringResource(R.string.model_viewer_light_dramatic)
+    }
+
+@Composable
+private fun MeshRenderMode.label(): String =
+    when (this) {
+        MeshRenderMode.Solid -> stringResource(R.string.model_viewer_mode_solid)
+        MeshRenderMode.Wireframe -> stringResource(R.string.model_viewer_mode_wireframe)
+        MeshRenderMode.SolidWire -> stringResource(R.string.model_viewer_mode_solid_wire)
     }
 
 internal fun ModelViewerControl.toggled(control: ModelViewerControl): ModelViewerControl =

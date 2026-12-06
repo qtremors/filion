@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.FilterListOff
 import androidx.compose.material.icons.filled.Folder
@@ -67,7 +68,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -81,6 +81,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,7 +89,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -460,6 +463,13 @@ fun HomeScreen(
                     onRefresh()
                 },
                 state = pullRefreshState,
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullRefreshState,
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
@@ -1112,31 +1122,29 @@ fun HomeScreen(
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                     )
             ) {
-                AnimatedVisibility(
-                    visible = showScrollToTop,
-                    enter = scaleIn(animationSpec = FilionMotion.spatialSpring()) + fadeIn(FilionMotion.rememberTween(160)),
-                    exit = scaleOut(animationSpec = FilionMotion.spatialSpring()) + fadeOut(FilionMotion.rememberTween(140))
+                SmallFloatingActionButton(
+                    onClick = {
+                        haptics.tap()
+                        scope.launch {
+                            listState.animateScrollToItem(0)
+                        }
+                    },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.animateFloatingActionButton(
+                        visible = showScrollToTop,
+                        alignment = Alignment.BottomEnd
+                    )
                 ) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            haptics.tap()
-                            scope.launch {
-                                listState.animateScrollToItem(0)
-                            }
-                        },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.scroll_to_top)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.scroll_to_top)
+                    )
                 }
 
                 if (!isSearchActive) {
-                    ExtendedFloatingActionButton(
+                    SmallExtendedFloatingActionButton(
                         onClick = {
                             haptics.tap()
                             onSelectFile()
@@ -1149,7 +1157,6 @@ fun HomeScreen(
                             )
                         },
                         text = { Text(stringResource(R.string.open_model)) },
-                        shape = RoundedCornerShape(20.dp),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -1179,6 +1186,15 @@ fun HomeScreen(
     if (showClearRecentsConfirm) {
         AlertDialog(
             onDismissRequest = { showClearRecentsConfirm = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
             title = { Text(stringResource(R.string.clear_recents_confirm_title)) },
             text = { Text(stringResource(R.string.clear_recents_confirm_message)) },
             confirmButton = {

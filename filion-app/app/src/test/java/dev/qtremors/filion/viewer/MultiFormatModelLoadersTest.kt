@@ -243,4 +243,81 @@ class MultiFormatModelLoadersTest {
         assertTrue(json.contains("\"metallicFactor\":0.720"))
         assertTrue(json.contains("\"roughnessFactor\":0.360"))
     }
+
+    @Test
+    fun `normalizeMesh computes raw bounding dimensions, surface area, and closed cube volume`() {
+        // 10 x 20 x 30 mm closed box -> volume = 6000 mm^3 (6.0 cm^3), surface area = 2*(200+600+300) = 2200 mm^2
+        val boxObj = """
+            v 0 0 0
+            v 10 0 0
+            v 10 20 0
+            v 0 20 0
+            v 0 0 30
+            v 10 0 30
+            v 10 20 30
+            v 0 20 30
+            f 1 4 3 2
+            f 5 6 7 8
+            f 1 2 6 5
+            f 3 4 8 7
+            f 1 5 8 4
+            f 2 3 7 6
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val mesh = parseObjBytes(boxObj)
+        assertEquals(10f, mesh.rawSizeX, 0.01f)
+        assertEquals(20f, mesh.rawSizeY, 0.01f)
+        assertEquals(30f, mesh.rawSizeZ, 0.01f)
+        assertEquals(2200f, mesh.surfaceAreaSqUnits, 0.5f)
+        assertEquals(6000f, mesh.volumeCubicUnits, 0.5f)
+
+        val stats = extractMeshAssetStats(mesh)
+        assertTrue(stats.hasDimensions)
+        assertTrue(stats.hasPrintVolume)
+        assertEquals("10.0 × 20.0 × 30.0 mm", formatMeshDimensions(mesh.rawSizeX, mesh.rawSizeY, mesh.rawSizeZ))
+        val estimate = formatPrintEstimate(mesh.volumeCubicUnits, mesh.surfaceAreaSqUnits)
+        assertTrue(estimate.contains("6.0 cm³"))
+        assertTrue(estimate.contains("PLA"))
+    }
+
+    @Test
+    fun `buildGlbBufferFromMesh supports Wireframe and SolidWire modes plus Ground Grid`() {
+        val obj = """
+            v 0 0 0
+            v 2 0 0
+            v 0 2 0
+            f 1 2 3
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val mesh = parseObjBytes(obj)
+
+        val wireGlb = buildGlbBufferFromMesh(mesh, MeshMaterialPreset.Mint, MeshRenderMode.Wireframe)
+        wireGlb.order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x46546C67, wireGlb.int)
+        wireGlb.position(12)
+        val wireJsonLen = wireGlb.int
+        wireGlb.int
+        val wireJson = String(ByteArray(wireJsonLen).also { wireGlb.get(it) }, Charsets.UTF_8)
+        assertTrue(wireJson.contains("\"mode\":1"))
+        assertTrue(wireJson.contains("\"count\":6"))
+
+        val bothGlb = buildGlbBufferFromMesh(mesh, MeshMaterialPreset.Slate, MeshRenderMode.SolidWire)
+        bothGlb.order(ByteOrder.LITTLE_ENDIAN)
+        bothGlb.position(12)
+        val bothJsonLen = bothGlb.int
+        bothGlb.int
+        val bothJson = String(ByteArray(bothJsonLen).also { bothGlb.get(it) }, Charsets.UTF_8)
+        assertTrue(bothJson.contains("\"mode\":1"))
+        assertTrue(bothJson.contains("\"doubleSided\":true"))
+
+        val gridGlb = buildGroundGridGlbBuffer(extent = 1.2f, divisions = 8, isDarkBackdrop = true)
+        gridGlb.order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x46546C67, gridGlb.int)
+        assertEquals(2, gridGlb.int)
+        gridGlb.position(12)
+        val gridJsonLen = gridGlb.int
+        gridGlb.int
+        val gridJson = String(ByteArray(gridJsonLen).also { gridGlb.get(it) }, Charsets.UTF_8)
+        assertTrue(gridJson.contains("\"COLOR_0\":1"))
+        assertTrue(gridJson.contains("\"mode\":1"))
+    }
 }

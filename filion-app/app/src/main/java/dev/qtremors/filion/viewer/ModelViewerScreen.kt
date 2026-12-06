@@ -4,11 +4,35 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,10 +48,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.romainguy.kotlin.math.Float3
+import dev.romainguy.kotlin.math.Float4
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -37,6 +66,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.qtremors.filion.ModelTarget
 import dev.qtremors.filion.R
 import dev.qtremors.filion.canvas.drawing.CanvasExportHelper
+import dev.qtremors.filion.settings.CameraBookmark
+import dev.qtremors.filion.settings.FilionPreferences
 import dev.qtremors.filion.theme.FilionMotion
 import dev.qtremors.filion.ui.ModelDetailsSheet
 import dev.qtremors.filion.ui.ViewerErrorCard
@@ -107,6 +138,11 @@ fun ModelViewerScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val haptics = rememberFilionHaptics()
+    val preferences = remember(context) { FilionPreferences(context.applicationContext) }
+    var cameraBookmarks by remember(canonicalKey) {
+        mutableStateOf(preferences.cameraBookmarksFor(canonicalKey))
+    }
+    var showcaseExitHintVisible by remember(reference) { mutableStateOf(false) }
 
     val formatBadge = remember(title, mimeType) { modelFormatBadge(title, mimeType) }
 
@@ -178,6 +214,8 @@ fun ModelViewerScreen(
     var assetStats by remember(reference) { mutableStateOf<ModelAssetStats?>(null) }
     var parsedMesh by remember(reference) { mutableStateOf<ParsedMesh?>(null) }
     var appliedMeshMaterial by remember(reference) { mutableStateOf(MeshMaterialPreset.Slate) }
+    var appliedRenderMode by remember(reference) { mutableStateOf(MeshRenderMode.Solid) }
+    var gridInstance by remember { mutableStateOf<ModelInstance?>(null) }
 
     val modelViewerError = stringResource(R.string.model_viewer_error)
     val backgroundColor = when (viewerState.backgroundMode) {
@@ -185,9 +223,63 @@ fun ModelViewerScreen(
         ModelViewerBackground.White -> Color.White
         ModelViewerBackground.Black -> Color.Black
     }
+    val isDarkBackdrop = backgroundColor.luminance() < 0.5f
 
-    LaunchedEffect(environment, animatedLightBrightness) {
+    LaunchedEffect(
+        mainLightNode,
+        fillLightNode,
+        environment,
+        animatedLightBrightness,
+        viewerState.lightAzimuthDeg,
+        viewerState.lightPreset
+    ) {
+        val preset = viewerState.lightPreset
+        val rad = Math.toRadians(viewerState.lightAzimuthDeg.toDouble())
+        val dx = (-kotlin.math.sin(rad) * 0.82).toFloat()
+        val dy = -0.57f
+        val dz = (-kotlin.math.cos(rad) * 0.82).toFloat()
+        mainLightNode.lightDirection = Float3(dx, dy, dz)
+        mainLightNode.color = Float4(preset.mainR, preset.mainG, preset.mainB, 1f)
+        mainLightNode.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
+        fillLightNode.lightDirection = Float3(-dx, -0.35f, -dz)
+        fillLightNode.color = Float4(preset.fillR, preset.fillG, preset.fillB, 1f)
+        fillLightNode.intensity = MAIN_LIGHT_INTENSITY * preset.fillRatio * animatedLightBrightness
         environment.indirectLight?.intensity = MAIN_LIGHT_INTENSITY * animatedLightBrightness
+    }
+
+    LaunchedEffect(viewerState.showGroundGrid, isDarkBackdrop, modelLoader) {
+        if (viewerState.showGroundGrid) {
+            val gridGlb = withContext(Dispatchers.Default) {
+                buildGroundGridGlbBuffer(isDarkBackdrop = isDarkBackdrop)
+            }
+            gridInstance = modelLoader.createModelInstance(gridGlb)
+        } else {
+            gridInstance = null
+        }
+    }
+
+    val exportGlbLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("model/gltf-binary")
+    ) { targetUri ->
+        val mesh = parsedMesh ?: return@rememberLauncherForActivityResult
+        if (targetUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val glb = buildGlbBufferFromMesh(mesh, viewerState.meshMaterial, MeshRenderMode.Solid)
+                    val bytes = ByteArray(glb.remaining())
+                    glb.get(bytes)
+                    context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                        out.write(bytes)
+                    } ?: error("Unable to open output stream")
+                }.isSuccess
+            }
+            context.showFilionToast(
+                resources.getString(
+                    if (saved) R.string.model_viewer_export_glb_success else R.string.model_viewer_export_glb_failed
+                )
+            )
+        }
     }
 
     val activity = remember(context) {
@@ -243,8 +335,75 @@ fun ModelViewerScreen(
         )
     }
 
+    val saveCameraBookmark: () -> Unit = {
+        val nextNum = cameraBookmarks.size + 1
+        val bookmark = CameraBookmark(
+            id = "bm_${System.currentTimeMillis()}",
+            label = resources.getString(R.string.model_viewer_view_label, nextNum),
+            zoomScale = viewerState.zoomScale,
+            rotationX = viewerState.rotationX,
+            rotationY = (viewerState.rotationY + autoRotationAngle) % 360f,
+            lightBrightness = viewerState.lightBrightness,
+            lightAzimuthDeg = viewerState.lightAzimuthDeg,
+            lightPreset = viewerState.lightPreset,
+            backgroundMode = viewerState.backgroundMode,
+            meshMaterial = viewerState.meshMaterial
+        )
+        cameraBookmarks = preferences.saveCameraBookmark(canonicalKey, bookmark)
+        context.showFilionToast(resources.getString(R.string.model_viewer_view_saved))
+    }
+
+    val applyCameraBookmark: (CameraBookmark) -> Unit = { bookmark ->
+        autoRotationAngle = 0f
+        cameraResetTick += 1
+        viewerState = viewerState.copy(
+            autoRotate = false,
+            zoomScale = bookmark.zoomScale,
+            rotationX = bookmark.rotationX,
+            rotationY = bookmark.rotationY,
+            rotationZ = 0f,
+            panX = 0f,
+            panY = 0f,
+            lightBrightness = bookmark.lightBrightness,
+            lightAzimuthDeg = bookmark.lightAzimuthDeg,
+            lightPreset = bookmark.lightPreset,
+            backgroundMode = bookmark.backgroundMode,
+            meshMaterial = bookmark.meshMaterial
+        )
+    }
+
+    val deleteCameraBookmark: (CameraBookmark) -> Unit = { bookmark ->
+        cameraBookmarks = preferences.removeCameraBookmark(canonicalKey, bookmark.id)
+    }
+
+    val enterShowcaseMode: () -> Unit = {
+        showcaseExitHintVisible = true
+        viewerState = viewerState.copy(
+            showcaseMode = true,
+            uiVisible = false,
+            autoRotate = true,
+            activeControl = ModelViewerControl.None
+        )
+    }
+
+    val exitShowcaseMode: () -> Unit = {
+        showcaseExitHintVisible = false
+        viewerState = viewerState.copy(
+            showcaseMode = false,
+            uiVisible = true
+        )
+    }
+
+    LaunchedEffect(viewerState.showcaseMode, showcaseExitHintVisible) {
+        if (viewerState.showcaseMode && showcaseExitHintVisible) {
+            delay(3200L)
+            showcaseExitHintVisible = false
+        }
+    }
+
     BackHandler {
         when {
+            viewerState.showcaseMode -> exitShowcaseMode()
             playlistVisible -> playlistVisible = false
             viewerState.infoVisible -> viewerState = viewerState.copy(infoVisible = false)
             viewerState.activeControl != ModelViewerControl.None -> {
@@ -272,7 +431,8 @@ fun ModelViewerScreen(
             assetStats = result.stats
             parsedMesh = result.parsedMesh
             appliedMeshMaterial = viewerState.meshMaterial
-            viewerState = viewerState.copy(loading = false)
+            appliedRenderMode = MeshRenderMode.Solid
+            viewerState = viewerState.copy(loading = false, renderMode = MeshRenderMode.Solid)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -288,15 +448,18 @@ fun ModelViewerScreen(
         }
     }
 
-    // Re-tint untextured procedural meshes (STL/OBJ/PLY/3MF) instantaneously without re-parsing disk files
-    LaunchedEffect(parsedMesh, viewerState.meshMaterial) {
+    // Re-tint or switch wireframe mode on parsed meshes instantaneously without re-reading disk files
+    LaunchedEffect(parsedMesh, viewerState.meshMaterial, viewerState.renderMode) {
         val mesh = parsedMesh
-        if (mesh != null && !mesh.hasVertexColors && viewerState.meshMaterial != appliedMeshMaterial) {
+        val materialChanged = !mesh?.hasVertexColors.let { it == true } && viewerState.meshMaterial != appliedMeshMaterial
+        val modeChanged = viewerState.renderMode != appliedRenderMode
+        if (mesh != null && (materialChanged || modeChanged)) {
             val glbBuffer = withContext(Dispatchers.Default) {
-                buildGlbBufferFromMesh(mesh, viewerState.meshMaterial)
+                buildGlbBufferFromMesh(mesh, viewerState.meshMaterial, viewerState.renderMode)
             }
             modelInstance = modelLoader.createModelInstance(glbBuffer)
             appliedMeshMaterial = viewerState.meshMaterial
+            appliedRenderMode = viewerState.renderMode
         }
     }
 
@@ -366,10 +529,14 @@ fun ModelViewerScreen(
                 autoFitContent = false,
                 onGestureListener = rememberOnGestureListener(
                     onSingleTapConfirmed = { _, _ ->
-                        viewerState = viewerState.copy(
-                            uiVisible = !viewerState.uiVisible,
-                            activeControl = ModelViewerControl.None
-                        )
+                        if (viewerState.showcaseMode) {
+                            showcaseExitHintVisible = !showcaseExitHintVisible
+                        } else {
+                            viewerState = viewerState.copy(
+                                uiVisible = !viewerState.uiVisible,
+                                activeControl = ModelViewerControl.None
+                            )
+                        }
                     },
                     onDoubleTap = { _, _ ->
                         haptics.tap()
@@ -397,6 +564,13 @@ fun ModelViewerScreen(
                             scaleToUnits = 1.0f,
                             centerOrigin = Position(0f, 0f, 0f)
                         )
+                        val activeGrid = gridInstance
+                        if (activeGrid != null) {
+                            ModelNode(
+                                modelInstance = activeGrid,
+                                autoAnimate = false
+                            )
+                        }
                     }
                 }
             }
@@ -438,11 +612,82 @@ fun ModelViewerScreen(
                 onNavigateBack = onNavigateBack,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+
+            val stats = assetStats
+            AnimatedVisibility(
+                visible = viewerState.showDimensionsHud &&
+                    viewerState.uiVisible &&
+                    !viewerState.infoVisible &&
+                    !playlistVisible &&
+                    stats != null &&
+                    stats.hasDimensions,
+                enter = fadeIn(FilionMotion.rememberTween(180)),
+                exit = fadeOut(FilionMotion.rememberTween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(top = 78.dp, start = 16.dp, end = 16.dp)
+            ) {
+                if (stats != null && stats.hasDimensions) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        tonalElevation = 4.dp
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Straighten,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = formatMeshDimensions(
+                                        stats.rawWidth ?: 0f,
+                                        stats.rawHeight ?: 0f,
+                                        stats.rawDepth ?: 0f
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (stats.hasPrintVolume) {
+                                    Text(
+                                        text = formatPrintEstimate(
+                                            stats.volumeCubicUnits ?: 0f,
+                                            stats.surfaceAreaSqUnits
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val exportGlbCallback: (() -> Unit)? = if (parsedMesh != null && !viewerState.loading && viewerState.errorMessage == null) {
+                {
+                    val base = title.substringBeforeLast('.').ifBlank { "Model" }
+                    exportGlbLauncher.launch("$base.glb")
+                }
+            } else null
+
             ModelViewerBottomOverlay(
                 visible = viewerState.uiVisible && !viewerState.infoVisible && !playlistVisible,
                 state = viewerState,
                 animationNames = assetStats?.animationNames.orEmpty(),
+                bookmarks = cameraBookmarks,
+                supportsMeshModes = parsedMesh != null,
                 supportsMeshMaterial = parsedMesh != null && parsedMesh?.hasVertexColors == false,
+                hasDimensions = assetStats?.hasDimensions == true,
                 onStateChange = { updated ->
                     if (updated.backgroundMode != viewerState.backgroundMode) {
                         onDefaultBackgroundChange(updated.backgroundMode)
@@ -450,14 +695,46 @@ fun ModelViewerScreen(
                     viewerState = updated
                 },
                 onSelectCameraPreset = applyCameraPreset,
+                onSaveBookmark = saveCameraBookmark,
+                onApplyBookmark = applyCameraBookmark,
+                onDeleteBookmark = deleteCameraBookmark,
+                onStartShowcase = enterShowcaseMode,
                 onResetView = resetView,
                 onSaveSnapshot = if (!viewerState.loading && viewerState.errorMessage == null) saveRenderSnapshot else null,
                 onSketchView = if (!viewerState.loading && viewerState.errorMessage == null) sketchCurrentView else null,
+                onExportGlb = exportGlbCallback,
                 onShare = onShare,
                 onOpenWith = onOpenWith,
                 onOpenCanvas = onOpenCanvas,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            AnimatedVisibility(
+                visible = viewerState.showcaseMode && showcaseExitHintVisible,
+                enter = fadeIn(FilionMotion.rememberTween(180)),
+                exit = fadeOut(FilionMotion.rememberTween(180)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        haptics.tap()
+                        exitShowcaseMode()
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.model_viewer_exit_showcase))
+                }
+            }
 
             if (playlistVisible && onSelectPlaylistModel != null) {
                 ModelPlaylistSheet(

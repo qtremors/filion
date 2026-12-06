@@ -1,10 +1,19 @@
 # Filion Changelog
 
 > **Project:** Filion
-> **Version:** 0.2.2
+> **Version:** 0.2.3
 > **Last Updated:** 2026-12-06
 
 ---
+
+## [0.2.3] - 2026-12-06
+
+- Modernized Material components across the app onto Material 3 Expressive APIs: `PullToRefreshDefaults.LoadingIndicator` on Home, `SmallExtendedFloatingActionButton` and `animateFloatingActionButton` motion, expressive `28.dp` icon `AlertDialog`s, connected morphing `ToggleButton` controls in the 3D Viewer toolbar, `IconToggleButton` in the Canvas floating toolbar, non-deprecated `SliderState`-backed `FilionSlider`, non-deprecated static `ListItem` rows, spring-morphed theme mode cards, and removed unused legacy menu helpers.
+- Added Solid, Wireframe, and Solid+Wireframe (`glTF LINES`) shading modes for parsed mesh formats plus a toggleable 3D Ground Grid with X/Z reference axes in the 3D Viewer.
+- Added real-world bounding-box dimensions (`W × H × D mm`), surface area, signed mesh volume (`cm³`), and estimated PLA filament weight in `ModelDetailsSheet` and a toggleable Dimensions HUD overlay inside the 3D Viewer.
+- Upgraded the 3D Viewer Brightness drawer into Studio Lighting with an interactive Light Angle azimuth slider (`0°..360°`) and connected lighting presets (`Neutral`, `Warm`, `Cool`, `Rim`).
+- Added persistent per-model Saved Camera Bookmarks (restoring zoom, rotation, lighting, background, and finish) and a full-screen Showcase Mode with tap-to-reveal exit pill.
+- Added offline `Export as GLB` in the 3D Viewer overflow menu to convert any loaded `.stl`, `.obj`, `.ply`, or `.3mf` mesh directly into a portable binary glTF 2.0 file.
 
 ## [0.2.2] - 2026-12-06
 

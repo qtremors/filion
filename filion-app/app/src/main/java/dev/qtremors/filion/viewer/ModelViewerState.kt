@@ -36,8 +36,14 @@ data class ModelViewerState(
     val panY: Float = 0f,
     val zoomScale: Float = 1f,
     val lightBrightness: Float = 1f,
+    val lightAzimuthDeg: Float = 45f,
+    val lightPreset: StudioLightPreset = StudioLightPreset.Neutral,
     val backgroundMode: ModelViewerBackground = ModelViewerBackground.Theme,
     val meshMaterial: MeshMaterialPreset = MeshMaterialPreset.Slate,
+    val renderMode: MeshRenderMode = MeshRenderMode.Solid,
+    val showGroundGrid: Boolean = false,
+    val showDimensionsHud: Boolean = false,
+    val showcaseMode: Boolean = false,
     val loading: Boolean = true,
     val errorMessage: String? = null
 )

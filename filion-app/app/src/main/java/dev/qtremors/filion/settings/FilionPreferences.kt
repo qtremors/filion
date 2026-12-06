@@ -2,9 +2,12 @@ package dev.qtremors.filion.settings
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.viewer.MeshMaterialPreset
 import dev.qtremors.filion.viewer.ModelViewerBackground
+import dev.qtremors.filion.viewer.StudioLightPreset
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,7 +25,24 @@ private const val KEY_CANVAS_STYLUS_ONLY = "canvas_stylus_only"
 private const val KEY_MODEL_SORT_ORDER = "model_sort_order"
 private const val KEY_HOME_VIEW_MODE = "home_view_mode"
 private const val KEY_FAVORITE_MODELS = "favorite_models"
+private const val KEY_CAMERA_BOOKMARKS = "camera_bookmarks"
 private const val MAX_RECENT_MODELS = 15
+private const val MAX_BOOKMARKS_PER_MODEL = 6
+private const val MAX_BOOKMARKED_MODELS = 40
+
+@Immutable
+data class CameraBookmark(
+    val id: String,
+    val label: String,
+    val zoomScale: Float,
+    val rotationX: Float,
+    val rotationY: Float,
+    val lightBrightness: Float = 1f,
+    val lightAzimuthDeg: Float = 45f,
+    val lightPreset: StudioLightPreset = StudioLightPreset.Neutral,
+    val backgroundMode: ModelViewerBackground = ModelViewerBackground.Theme,
+    val meshMaterial: MeshMaterialPreset = MeshMaterialPreset.Slate
+)
 
 enum class HomeViewMode {
     LIST,
@@ -372,5 +392,90 @@ class FilionPreferences(context: Context) {
 
     fun clearRecentModels() {
         preferences.edit { remove(KEY_RECENT_MODELS) }
+    }
+
+    fun cameraBookmarksFor(canonicalKey: String): List<CameraBookmark> {
+        val root = loadAllBookmarksRoot()
+        val arr = root.optJSONArray(canonicalKey) ?: return emptyList()
+        val list = mutableListOf<CameraBookmark>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val id = obj.optString("id")
+            if (id.isBlank()) continue
+            list.add(
+                CameraBookmark(
+                    id = id,
+                    label = obj.optString("label", "View ${i + 1}"),
+                    zoomScale = obj.optDouble("zoomScale", 1.0).toFloat(),
+                    rotationX = obj.optDouble("rotationX", 0.0).toFloat(),
+                    rotationY = obj.optDouble("rotationY", 0.0).toFloat(),
+                    lightBrightness = obj.optDouble("lightBrightness", 1.0).toFloat(),
+                    lightAzimuthDeg = obj.optDouble("lightAzimuthDeg", 45.0).toFloat(),
+                    lightPreset = StudioLightPreset.entries.firstOrNull {
+                        it.name == obj.optString("lightPreset")
+                    } ?: StudioLightPreset.Neutral,
+                    backgroundMode = ModelViewerBackground.entries.firstOrNull {
+                        it.name == obj.optString("backgroundMode")
+                    } ?: ModelViewerBackground.Theme,
+                    meshMaterial = MeshMaterialPreset.entries.firstOrNull {
+                        it.name == obj.optString("meshMaterial")
+                    } ?: MeshMaterialPreset.Slate
+                )
+            )
+        }
+        return list
+    }
+
+    fun saveCameraBookmark(canonicalKey: String, bookmark: CameraBookmark): List<CameraBookmark> {
+        val current = cameraBookmarksFor(canonicalKey)
+            .filterNot { it.id == bookmark.id }
+            .toMutableList()
+        current.add(bookmark)
+        val trimmed = current.takeLast(MAX_BOOKMARKS_PER_MODEL)
+        writeBookmarksFor(canonicalKey, trimmed)
+        return trimmed
+    }
+
+    fun removeCameraBookmark(canonicalKey: String, bookmarkId: String): List<CameraBookmark> {
+        val updated = cameraBookmarksFor(canonicalKey).filterNot { it.id == bookmarkId }
+        writeBookmarksFor(canonicalKey, updated)
+        return updated
+    }
+
+    private fun loadAllBookmarksRoot(): JSONObject {
+        val raw = preferences.getString(KEY_CAMERA_BOOKMARKS, null) ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+    }
+
+    private fun writeBookmarksFor(canonicalKey: String, bookmarks: List<CameraBookmark>) {
+        val root = loadAllBookmarksRoot()
+        if (bookmarks.isEmpty()) {
+            root.remove(canonicalKey)
+        } else {
+            val arr = JSONArray()
+            for (b in bookmarks) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", b.id)
+                        put("label", b.label)
+                        put("zoomScale", b.zoomScale.toDouble())
+                        put("rotationX", b.rotationX.toDouble())
+                        put("rotationY", b.rotationY.toDouble())
+                        put("lightBrightness", b.lightBrightness.toDouble())
+                        put("lightAzimuthDeg", b.lightAzimuthDeg.toDouble())
+                        put("lightPreset", b.lightPreset.name)
+                        put("backgroundMode", b.backgroundMode.name)
+                        put("meshMaterial", b.meshMaterial.name)
+                    }
+                )
+            }
+            root.put(canonicalKey, arr)
+            while (root.length() > MAX_BOOKMARKED_MODELS) {
+                val oldestKey = root.keys().next()
+                if (oldestKey == canonicalKey) break
+                root.remove(oldestKey)
+            }
+        }
+        preferences.edit { putString(KEY_CAMERA_BOOKMARKS, root.toString()) }
     }
 }

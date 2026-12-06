@@ -501,6 +501,8 @@ fun CanvasScreen(
             if (state.showClearDialog) {
                 AlertDialog(
                     onDismissRequest = { state.showClearDialog = false },
+                    shape = RoundedCornerShape(28.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     icon = {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,

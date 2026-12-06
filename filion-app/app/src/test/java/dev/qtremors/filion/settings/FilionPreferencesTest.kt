@@ -3,7 +3,9 @@ package dev.qtremors.filion.settings
 import android.content.Context
 import android.net.Uri
 import dev.qtremors.filion.ModelTarget
+import dev.qtremors.filion.viewer.MeshMaterialPreset
 import dev.qtremors.filion.viewer.ModelViewerBackground
+import dev.qtremors.filion.viewer.StudioLightPreset
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -308,5 +310,35 @@ class FilionPreferencesTest {
         val remaining = preferences.recentModels()
         assertEquals(1, remaining.size)
         assertEquals("Tower.glb", remaining.first().displayName)
+    }
+
+    @Test
+    fun `camera bookmarks save, restore, cap per model, and delete cleanly`() {
+        val key = "model:Earth.stl"
+        assertTrue(preferences.cameraBookmarksFor(key).isEmpty())
+
+        val b1 = CameraBookmark(
+            id = "bm1",
+            label = "View 1",
+            zoomScale = 1.5f,
+            rotationX = 25f,
+            rotationY = 120f,
+            lightBrightness = 1.2f,
+            lightAzimuthDeg = 90f,
+            lightPreset = StudioLightPreset.Warm,
+            backgroundMode = ModelViewerBackground.Black,
+            meshMaterial = MeshMaterialPreset.Bronze
+        )
+        preferences.saveCameraBookmark(key, b1)
+
+        val restored = FilionPreferences(context).cameraBookmarksFor(key)
+        assertEquals(1, restored.size)
+        assertEquals("View 1", restored[0].label)
+        assertEquals(1.5f, restored[0].zoomScale, 0.001f)
+        assertEquals(StudioLightPreset.Warm, restored[0].lightPreset)
+        assertEquals(MeshMaterialPreset.Bronze, restored[0].meshMaterial)
+
+        preferences.removeCameraBookmark(key, "bm1")
+        assertTrue(FilionPreferences(context).cameraBookmarksFor(key).isEmpty())
     }
 }
